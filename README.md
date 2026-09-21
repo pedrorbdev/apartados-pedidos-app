@@ -1,0 +1,44 @@
+## Sistema de Gestión de Pedidos y Apartados
+
+- Este proyecto es una aplicación móvil orientada a la gestión integral de pedidos y apartados comerciales. La arquitectura está diseñada para automatizar el control de saldos, fechas de vencimiento y estados de entrega, minimizando el error humano.
+
+## Stack Tecnológico
+
+- Frontend / Interfaz de Usuario: Flutter.
+- Backend / Base de Datos: Supabase (PostgreSQL, Autenticación, Storage para imágenes de referencia).
+
+## Paleta de Colores
+
+- Los valores hexadecimales para el ThemeData:Color Primario (Teal Oscuro): #0E7C7B
+
+- Recomendado para AppBar, botones principales y elementos de alta jerarquía. Color Secundario (Turquesa): #17BEBB
+
+- Ideal para FloatingActionButton, íconos activos y acentos. Superficies y Fondos (Menta Claro): #D4F4DD
+
+- Utilizar para fondos de pantallas, Cards de pedidos o contenedores de listas. Alertas y Estados Críticos (Carmín): #D62246
+
+- Destinado a etiquetas de estado "Retrasado", "Cancelado", o validaciones de error. Texto y Contraste (Ciruela Oscuro): #4B1D3F
+
+- Tipografía principal, bordes oscuros o iconos inactivos para asegurar legibilidad.
+
+## Módulos y Reglas de Negocio
+
+- El sistema se divide en tres módulos principales, cada uno con flujos específicos de actualización de saldos y transición de estados.
+
+1. Pedidos de Productos
+
+- Gestión estándar de ventas donde los clientes solicitan artículos con una fecha de entrega fija.Campos requeridos: Cliente, teléfono, producto, fecha solicitada. Opcionales: costo, anticipo.Lógica de saldos: El sistema calcula automáticamente el saldo restante (Costo - Anticipo - Abonos). Si no hay costo definido, los abonos solo se acumulan.Flujo de estados:Pendiente (Estado inicial automático).Retrasado (Automático si la fecha actual supera la fecha solicitada).Entregado / Cancelado (Transición manual. Al activarse, el pedido desaparece del listado principal y pasa al historial).
+
+2. Pedidos de Manualidades
+
+- Gestión de trabajos personalizados que requieren mayor nivel de detalle, referencias visuales y control de producción.Campos adicionales: Campo de texto amplio para especificaciones del cliente e integración con Supabase Storage para adjuntar una imagen de referencia.Lógica financiera: Permite registrar el pedido como "pagado" desde su creación. El costo puede modificarse en cualquier momento siempre y cuando no esté marcado como totalmente pagado. Varios productos pueden ir en un mismo ticket solo si comparten la misma fecha de entrega.Flujo de estados:Pendiente -> Completado (Producción terminada) -> Entregado (Entregado al cliente).Retrasado (Automático si se supera la fecha de entrega y no está "Entregado").Cancelado.
+
+3. Módulo de Apartados
+
+- Gestión de productos separados mediante pagos parciales, con un límite estricto de tiempo para liquidar la deuda.Lógica temporal: La fecha de vencimiento no se ingresa manualmente; el sistema la calcula automáticamente sumando exactamente 2 meses a la fecha de creación del apartado.Lógica financiera: Se pueden registrar múltiples productos por apartado (el total es la suma de los costos). Cada abono resta al saldo pendiente.Flujo de estados (Estrictamente Automático):Activo (Estado inicial).Retrasado (Automático al cumplirse los 2 meses si el saldo es mayor a $0).Liquidado/Historial (Automático en el instante en que el saldo pendiente llega a $0). El estado de los apartados no puede modificarse manualmente.
+
+- Automatizaciones y Tareas de Fondo (Directrices Backend)Para construir el backend en Supabase y el control de estado en Flutter, se deben implementar las siguientes reglas automáticas:Auditoría de Registros: Toda inserción en la base de datos debe capturar automáticamente el ID del usuario autenticado (auth.uid()) y el created_at.Transiciones Automáticas de Tiempo: Se requerirán Cron Jobs (pg_cron en PostgreSQL/Supabase) o evaluaciones en tiempo de consulta que cambien automáticamente los estados a "Retrasado" cuando fecha_actual > fecha_entrega_o_vencimiento.Gestión del Historial:Los registros pasan a la vista de "Historial" al ser Entregados, Cancelados o Liquidados.
+
+- Los registros en el historial son de solo lectura (inmutables).
+- Debe existir un proceso automático que haga un borrado definitivo (hard delete) de los registros que lleven más de 3 semanas (21 días) en el historial.
+- Búsqueda y Filtros: Las consultas a Supabase deben incluir índices en los nombres de los clientes para búsquedas de texto eficientes, así como filtros rápidos por columna de estado.
