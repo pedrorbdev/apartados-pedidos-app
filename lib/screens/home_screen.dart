@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import 'pedidos_productos_screen.dart';
 
 class HomeModule {
   final String title;
   final String subtitle;
   final IconData icon;
+  final WidgetBuilder? builder;
   const HomeModule({
     required this.title,
     required this.subtitle,
     required this.icon,
+    this.builder,
   });
 }
 
@@ -18,6 +21,7 @@ const homeModules = <HomeModule>[
     title: 'Pedidos de Productos',
     subtitle: 'Ventas con fecha de entrega',
     icon: Icons.shopping_cart,
+    builder: _pedidosProductosBuilder,
   ),
   HomeModule(
     title: 'Pedidos de Manualidades',
@@ -30,6 +34,9 @@ const homeModules = <HomeModule>[
     icon: Icons.layers,
   ),
 ];
+
+Widget _pedidosProductosBuilder(BuildContext context) =>
+    const PedidosProductosScreen();
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -62,6 +69,11 @@ class _ModuleCard extends StatelessWidget {
       elevation: 0,
       color: Colors.white,
       child: ListTile(
+        onTap: module.builder == null
+            ? null
+            : () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: module.builder!),
+                ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         leading: Icon(module.icon, color: AppColors.primary, size: 32),
         title: Text(
