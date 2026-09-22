@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import 'manualidades_screen.dart';
 
 class HomeModule {
   final String title;
@@ -44,7 +45,19 @@ class HomeScreen extends StatelessWidget {
         separatorBuilder: (context, index) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
           final module = homeModules[index];
-          return _ModuleCard(module: module);
+          return _ModuleCard(
+            module: module,
+            onTap: () {
+              if (module.title == 'Pedidos de Manualidades') {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const ManualidadesScreen(),
+                  ),
+                );
+              }
+            },
+          );
         },
       ),
     );
@@ -52,9 +65,10 @@ class HomeScreen extends StatelessWidget {
 }
 
 class _ModuleCard extends StatelessWidget {
-  const _ModuleCard({required this.module});
+  const _ModuleCard({required this.module, required this.onTap});
 
   final HomeModule module;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +76,7 @@ class _ModuleCard extends StatelessWidget {
       elevation: 0,
       color: Colors.white,
       child: ListTile(
+        onTap: onTap,
         contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         leading: Icon(module.icon, color: AppColors.primary, size: 32),
         title: Text(
