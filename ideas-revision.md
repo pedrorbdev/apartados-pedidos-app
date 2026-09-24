@@ -1,0 +1,4 @@
+- agregar notas internas para pedidos productos
+- dice susy que las cosas ya entregadas ya no se puedan editar
+- en pedidos de manualidades reemplazo de registrado por usuario -> por el saldo
+- en pedidos de manualidades agregar notas internas

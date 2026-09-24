@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/mock_pedidos_productos.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
+import 'nuevo_pedido_producto_screen.dart';
 
 class PedidosProductosScreen extends StatefulWidget {
   const PedidosProductosScreen({super.key});
@@ -144,11 +145,26 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {
+        onPressed: () async {
+          final pedido = await Navigator.push<PedidoProducto>(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const NuevoPedidoProductoScreen(),
+            ),
+          );
+          if (pedido == null) {
+            return;
+          }
+          if (!context.mounted) {
+            return;
+          }
+          setState(() => mockPedidosProductos.add(pedido));
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(
-              const SnackBar(content: Text('Agregar registro: próximamente')),
+              SnackBar(
+                content: Text('Pedido registrado para ${pedido.cliente}'),
+              ),
             );
         },
         backgroundColor: AppColors.secondary,
