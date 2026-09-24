@@ -171,6 +171,19 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
           ),
         ],
       ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(content: Text('Agregar registro: próximamente')),
+            );
+        },
+        backgroundColor: AppColors.secondary,
+        foregroundColor: Colors.white,
+        tooltip: 'Agregar nuevo registro',
+        child: const Icon(Icons.add),
+      ),
     );
   }
 }
