@@ -94,6 +94,15 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
+                    label: const Text('Todos'),
+                    selected: _estadoSeleccionado == null,
+                    onSelected: (_) =>
+                        setState(() => _estadoSeleccionado = null),
+                  ),
+                ),
                 for (final estado in ApartadoEstado.values)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
@@ -108,28 +117,45 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
                       },
                     ),
                   ),
-                ActionChip(
-                  avatar: const Icon(Icons.calendar_month, size: 18),
-                  label: Text(
-                    _rangoFechas == null
-                        ? 'Rango de fechas'
-                        : _formatoRango(_rangoFechas!),
-                  ),
+                IconButton(
                   onPressed: _seleccionarRangoFechas,
+                  tooltip: 'Filtrar por fechas',
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    Icons.date_range,
+                    color: _rangoFechas == null
+                        ? AppColors.text
+                        : AppColors.secondary,
+                  ),
                 ),
+                const SizedBox(width: 8),
               ],
             ),
           ),
           if (_rangoFechas != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 16, top: 4),
-                child: TextButton.icon(
-                  onPressed: () => setState(() => _rangoFechas = null),
-                  icon: const Icon(Icons.close, size: 16),
-                  label: const Text('Quitar filtro de fechas'),
-                ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _formatoRango(_rangoFechas!),
+                      style: const TextStyle(color: AppColors.text),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => setState(() => _rangoFechas = null),
+                    borderRadius: BorderRadius.circular(12),
+                    child: const Padding(
+                      padding: EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.close,
+                        size: 18,
+                        color: AppColors.text,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           const SizedBox(height: 4),
