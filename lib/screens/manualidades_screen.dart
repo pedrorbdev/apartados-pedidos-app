@@ -1,0 +1,235 @@
+import 'package:flutter/material.dart';
+
+import '../data/mock_manualidades.dart';
+import '../models/manualidad.dart';
+import '../theme/app_colors.dart';
+
+class ManualidadesScreen extends StatefulWidget {
+  const ManualidadesScreen({super.key});
+
+  @override
+  State<ManualidadesScreen> createState() => _ManualidadesScreenState();
+}
+
+class _ManualidadesScreenState extends State<ManualidadesScreen> {
+  String _busqueda = '';
+  EstadoManualidad? _filtroEstado;
+  DateTimeRange? _rango;
+
+  List<Manualidad> get _filtradas {
+    return mockManualidades.where((m) {
+      final coincideBusqueda =
+          _busqueda.isEmpty ||
+          m.cliente.toLowerCase().contains(_busqueda.toLowerCase());
+      final coincideEstado = _filtroEstado == null || m.estado == _filtroEstado;
+      final coincideRango = _rango == null ||
+          (!m.fechaEntrega.isBefore(_rango!.start) &&
+              !m.fechaEntrega.isAfter(_rango!.end));
+      return coincideBusqueda && coincideEstado && coincideRango;
+    }).toList();
+  }
+
+  Future<void> _seleccionarRango() async {
+    final rango = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2030),
+      initialDateRange: _rango,
+    );
+    if (rango != null) {
+      setState(() => _rango = rango);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final registros = _filtradas;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Pedidos de Manualidades')),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: TextField(
+              onChanged: (value) => setState(() => _busqueda = value),
+              decoration: const InputDecoration(
+                hintText: 'Buscar por cliente',
+                prefixIcon: Icon(Icons.search),
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(12)),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                _chip(null),
+                for (final estado in EstadoManualidad.values) _chip(estado),
+                IconButton(
+                  onPressed: _seleccionarRango,
+                  tooltip: 'Filtrar por fechas',
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    Icons.date_range,
+                    color: _rango == null
+                        ? AppColors.text
+                        : AppColors.secondary,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+            ),
+          ),
+          if (_rango != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${_formatoFecha(_rango!.start)} — '
+                      '${_formatoFecha(_rango!.end)}',
+                      style: const TextStyle(color: AppColors.text),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => setState(() => _rango = null),
+                    borderRadius: BorderRadius.circular(12),
+                    child: const Padding(
+                      padding: EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.close,
+                        size: 18,
+                        color: AppColors.text,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: registros.isEmpty
+                ? const Center(child: Text('Sin resultados'))
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    itemCount: registros.length,
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(height: 12),
+                    itemBuilder: (context, index) =>
+                        _ManualidadCard(manualidad: registros[index]),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _chip(EstadoManualidad? estado) {
+    final label = estado?.label ?? 'Todos';
+    final selected = _filtroEstado == estado;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: FilterChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) => setState(() => _filtroEstado = estado),
+        selectedColor: AppColors.secondary,
+        checkmarkColor: Colors.white,
+      ),
+    );
+  }
+}
+
+class _ManualidadCard extends StatelessWidget {
+  const _ManualidadCard({required this.manualidad});
+
+  final Manualidad manualidad;
+
+  @override
+  Widget build(BuildContext context) {
+    final fecha = manualidad.fechaEntrega;
+    final fechaText =
+        '${fecha.day.toString().padLeft(2, '0')}/'
+        '${fecha.month.toString().padLeft(2, '0')}/'
+        '${fecha.year}';
+    return Card(
+      elevation: 0,
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    manualidad.cliente,
+                    style: const TextStyle(
+                      color: AppColors.text,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+                _EstadoBadge(estado: manualidad.estado),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              manualidad.producto,
+              style: const TextStyle(color: AppColors.text),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Entrega: $fechaText',
+              style: const TextStyle(color: AppColors.text),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Registrado por: ${manualidad.creadoPor}',
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EstadoBadge extends StatelessWidget {
+  const _EstadoBadge({required this.estado});
+
+  final EstadoManualidad estado;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: estado.color,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        estado.label,
+        style: const TextStyle(color: Colors.white, fontSize: 12),
+      ),
+    );
+  }
+}
+
+String _formatoFecha(DateTime fecha) {
+  final d = fecha.day.toString().padLeft(2, '0');
+  final m = fecha.month.toString().padLeft(2, '0');
+  return '$d/$m/${fecha.year}';
+}

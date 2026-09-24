@@ -1,0 +1,302 @@
+import 'package:flutter/material.dart';
+
+import '../data/mock_apartados.dart';
+import '../models/apartado.dart';
+import '../theme/app_colors.dart';
+
+class ApartadosScreen extends StatefulWidget {
+  const ApartadosScreen({super.key});
+
+  @override
+  State<ApartadosScreen> createState() => _ApartadosScreenState();
+}
+
+class _ApartadosScreenState extends State<ApartadosScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  ApartadoEstado? _estadoSeleccionado;
+  DateTimeRange? _rangoFechas;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<Apartado> get _apartadosFiltrados {
+    final query = _searchController.text.trim().toLowerCase();
+    return mockApartados.where((apartado) {
+      final coincideCliente =
+          query.isEmpty || apartado.cliente.toLowerCase().contains(query);
+
+      final coincideEstado =
+          _estadoSeleccionado == null || apartado.estado == _estadoSeleccionado;
+
+      final coincideFecha = _rangoFechas == null ||
+          (apartado.vencimiento.isAfter(
+                _rangoFechas!.start.subtract(const Duration(days: 1)),
+              ) &&
+              apartado.vencimiento.isBefore(
+                _rangoFechas!.end.add(const Duration(days: 1)),
+              ));
+
+      return coincideCliente && coincideEstado && coincideFecha;
+    }).toList();
+  }
+
+  Future<void> _seleccionarRangoFechas() async {
+    final rango = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2030),
+      initialDateRange: _rangoFechas,
+    );
+    if (rango != null) {
+      setState(() => _rangoFechas = rango);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final apartados = _apartadosFiltrados;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Apartados')),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Buscar por cliente',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchController.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() {});
+                        },
+                      ),
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
+                    label: const Text('Todos'),
+                    selected: _estadoSeleccionado == null,
+                    onSelected: (_) =>
+                        setState(() => _estadoSeleccionado = null),
+                  ),
+                ),
+                for (final estado in ApartadoEstado.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FilterChip(
+                      label: Text(estado.label),
+                      selected: _estadoSeleccionado == estado,
+                      onSelected: (selected) {
+                        setState(() {
+                          _estadoSeleccionado =
+                              selected ? estado : null;
+                        });
+                      },
+                    ),
+                  ),
+                IconButton(
+                  onPressed: _seleccionarRangoFechas,
+                  tooltip: 'Filtrar por fechas',
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    Icons.date_range,
+                    color: _rangoFechas == null
+                        ? AppColors.text
+                        : AppColors.secondary,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+            ),
+          ),
+          if (_rangoFechas != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _formatoRango(_rangoFechas!),
+                      style: const TextStyle(color: AppColors.text),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => setState(() => _rangoFechas = null),
+                    borderRadius: BorderRadius.circular(12),
+                    child: const Padding(
+                      padding: EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.close,
+                        size: 18,
+                        color: AppColors.text,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 4),
+          Expanded(
+            child: apartados.isEmpty
+                ? const _EmptyState()
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    itemCount: apartados.length,
+                    itemBuilder: (context, index) =>
+                        _ApartadoCard(apartado: apartados[index]),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _formatoFecha(DateTime fecha) {
+  final dia = fecha.day.toString().padLeft(2, '0');
+  final mes = fecha.month.toString().padLeft(2, '0');
+  return '$dia/$mes/${fecha.year}';
+}
+
+String _formatoRango(DateTimeRange rango) {
+  return '${_formatoFecha(rango.start)} - ${_formatoFecha(rango.end)}';
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.search_off, size: 48, color: AppColors.text),
+          SizedBox(height: 8),
+          Text(
+            'Sin resultados',
+            style: TextStyle(
+              color: AppColors.text,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ApartadoCard extends StatelessWidget {
+  const _ApartadoCard({required this.apartado});
+
+  final Apartado apartado;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      elevation: 0,
+      color: Colors.white,
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    apartado.cliente,
+                    style: const TextStyle(
+                      color: AppColors.text,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+                _EstadoChip(estado: apartado.estado),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Registrado por ${apartado.creadoPor}',
+              style: const TextStyle(color: AppColors.text),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Vencimiento: ${_formatoFecha(apartado.vencimiento)}',
+              style: const TextStyle(color: AppColors.text),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Saldo: \$${apartado.saldo.toStringAsFixed(2)}',
+              style: const TextStyle(
+                color: AppColors.text,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EstadoChip extends StatelessWidget {
+  const _EstadoChip({required this.estado});
+
+  final ApartadoEstado estado;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color color;
+    switch (estado) {
+      case ApartadoEstado.activo:
+        color = AppColors.primary;
+      case ApartadoEstado.retrasado:
+        color = AppColors.alert;
+      case ApartadoEstado.liquidado:
+        color = AppColors.secondary;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        estado.label,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+}
