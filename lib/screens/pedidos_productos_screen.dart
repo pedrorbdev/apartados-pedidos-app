@@ -78,19 +78,20 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
                         ...EstadoPedido.values.map(
                           (e) => _chipEstado(e, _nombreEstado(e)),
                         ),
+                        IconButton(
+                          onPressed: _seleccionarRango,
+                          tooltip: 'Filtrar por fechas',
+                          padding: EdgeInsets.zero,
+                          icon: Icon(
+                            Icons.date_range,
+                            color: _rango == null
+                                ? AppColors.text
+                                : AppColors.secondary,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
                       ],
                     ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton(
-                  onPressed: _seleccionarRango,
-                  tooltip: 'Filtrar por fechas',
-                  icon: Icon(
-                    Icons.date_range,
-                    color: _rango == null
-                        ? AppColors.text
-                        : AppColors.secondary,
                   ),
                 ),
               ],
