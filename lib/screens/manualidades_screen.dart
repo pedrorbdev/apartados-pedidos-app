@@ -14,6 +14,7 @@ class ManualidadesScreen extends StatefulWidget {
 class _ManualidadesScreenState extends State<ManualidadesScreen> {
   String _busqueda = '';
   EstadoManualidad? _filtroEstado;
+  DateTimeRange? _rango;
 
   List<Manualidad> get _filtradas {
     return mockManualidades.where((m) {
@@ -21,8 +22,23 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
           _busqueda.isEmpty ||
           m.cliente.toLowerCase().contains(_busqueda.toLowerCase());
       final coincideEstado = _filtroEstado == null || m.estado == _filtroEstado;
-      return coincideBusqueda && coincideEstado;
+      final coincideRango = _rango == null ||
+          (!m.fechaEntrega.isBefore(_rango!.start) &&
+              !m.fechaEntrega.isAfter(_rango!.end));
+      return coincideBusqueda && coincideEstado && coincideRango;
     }).toList();
+  }
+
+  Future<void> _seleccionarRango() async {
+    final rango = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2030),
+      initialDateRange: _rango,
+    );
+    if (rango != null) {
+      setState(() => _rango = rango);
+    }
   }
 
   @override
@@ -55,9 +71,48 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
               children: [
                 _chip(null),
                 for (final estado in EstadoManualidad.values) _chip(estado),
+                IconButton(
+                  onPressed: _seleccionarRango,
+                  tooltip: 'Filtrar por fechas',
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    Icons.date_range,
+                    color: _rango == null
+                        ? AppColors.text
+                        : AppColors.secondary,
+                  ),
+                ),
+                const SizedBox(width: 8),
               ],
             ),
           ),
+          if (_rango != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${_formatoFecha(_rango!.start)} — '
+                      '${_formatoFecha(_rango!.end)}',
+                      style: const TextStyle(color: AppColors.text),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => setState(() => _rango = null),
+                    borderRadius: BorderRadius.circular(12),
+                    child: const Padding(
+                      padding: EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.close,
+                        size: 18,
+                        color: AppColors.text,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           const SizedBox(height: 8),
           Expanded(
             child: registros.isEmpty
@@ -171,4 +226,10 @@ class _EstadoBadge extends StatelessWidget {
       ),
     );
   }
+}
+
+String _formatoFecha(DateTime fecha) {
+  final d = fecha.day.toString().padLeft(2, '0');
+  final m = fecha.month.toString().padLeft(2, '0');
+  return '$d/$m/${fecha.year}';
 }

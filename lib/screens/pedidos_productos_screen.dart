@@ -98,15 +98,30 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
             ),
           ),
           if (_rango != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  '${_formatoFecha(_rango!.start)} — '
-                  '${_formatoFecha(_rango!.end)}',
-                  style: const TextStyle(color: AppColors.text),
-                ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${_formatoFecha(_rango!.start)} — '
+                      '${_formatoFecha(_rango!.end)}',
+                      style: const TextStyle(color: AppColors.text),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => setState(() => _rango = null),
+                    borderRadius: BorderRadius.circular(12),
+                    child: const Padding(
+                      padding: EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.close,
+                        size: 18,
+                        color: AppColors.text,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           Expanded(
