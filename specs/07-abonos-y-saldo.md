@@ -1,6 +1,6 @@
 # SPEC 07 — Abonos y saldo en tiempo real
 
-> **Status:** Borrador
+> **Status:** Aprobado
 > **Depends on:** SPEC 06 (Detalle de Pedido de Producto)
 > **Date:** 2026-09-25
 > **Objective:** Desde el detalle de un pedido de producto se registran abonos (fecha + monto) y se ven listados, con el saldo recalculado en tiempo real según la fórmula del README: costo − anticipo − abonos.
@@ -123,12 +123,12 @@ Convenciones:
 
 ## Risks
 
-| Riesgo                                        | Mitigación                                                            |
-| --------------------------------------------- | --------------------------------------------------------------------- |
-| Acumulación de errores de punto flotante con muchos abonos | Se suman `double`; si aparece ruido de centavos, SPEC futura revisa si hace falta `int` en centavos. |
+| Riesgo                                                        | Mitigación                                                                                             |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Acumulación de errores de punto flotante con muchos abonos    | Se suman `double`; si aparece ruido de centavos, SPEC futura revisa si hace falta `int` en centavos.   |
 | La lista de abonos queda desincronizada de la lista principal | Ambas comparten la misma instancia en `mockPedidosProductos`; el detalle solo trabaja sobre una copia. |
-| Eliminar abonos es difícil de revertir      | `AlertDialog` de confirmación obligatorio antes de quitar.            |
-| `saldo` cambia de contrato y rompe consumidores previos | Solo lo consume el detalle; el listado nunca lo usa.                  |
+| Eliminar abonos es difícil de revertir                        | `AlertDialog` de confirmación obligatorio antes de quitar.                                             |
+| `saldo` cambia de contrato y rompe consumidores previos       | Solo lo consume el detalle; el listado nunca lo usa.                                                   |
 
 ## What is **not** in this spec
 
