@@ -21,6 +21,7 @@ class _NuevoPedidoProductoScreenState extends State<NuevoPedidoProductoScreen> {
   final _productoController = TextEditingController();
   final _costoController = TextEditingController();
   final _anticipoController = TextEditingController();
+  final _notaController = TextEditingController();
   final _fechaController = TextEditingController(
     text: _formatoFecha(DateTime.now()),
   );
@@ -33,6 +34,7 @@ class _NuevoPedidoProductoScreenState extends State<NuevoPedidoProductoScreen> {
     _productoController.dispose();
     _costoController.dispose();
     _anticipoController.dispose();
+    _notaController.dispose();
     _fechaController.dispose();
     super.dispose();
   }
@@ -92,6 +94,7 @@ class _NuevoPedidoProductoScreenState extends State<NuevoPedidoProductoScreen> {
     if (!_formKey.currentState!.validate()) {
       return;
     }
+    final nota = _notaController.text.trim();
     final pedido = PedidoProducto(
       id: 'p${(mockPedidosProductos.length + 1).toString().padLeft(3, '0')}',
       cliente: _clienteController.text.trim(),
@@ -102,6 +105,7 @@ class _NuevoPedidoProductoScreenState extends State<NuevoPedidoProductoScreen> {
       estado: EstadoPedido.pendiente,
       costo: double.tryParse(_costoController.text),
       anticipo: double.tryParse(_anticipoController.text),
+      nota: nota.isEmpty ? null : nota,
     );
     Navigator.pop(context, pedido);
   }
@@ -167,6 +171,13 @@ class _NuevoPedidoProductoScreenState extends State<NuevoPedidoProductoScreen> {
                   'Anticipo (opcional)',
                   Icons.payments_outlined,
                 ),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _notaController,
+                textCapitalization: TextCapitalization.sentences,
+                maxLines: 3,
+                decoration: _decoration('Nota (opcional)', Icons.notes_outlined),
               ),
               const SizedBox(height: 24),
               FilledButton.icon(

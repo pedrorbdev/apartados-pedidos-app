@@ -10,6 +10,7 @@ class PedidoProducto {
   final String? telefono;
   final double? costo;
   final double? anticipo;
+  final String? nota;
 
   const PedidoProducto({
     required this.id,
@@ -21,6 +22,7 @@ class PedidoProducto {
     this.telefono,
     this.costo,
     this.anticipo,
+    this.nota,
   });
 
   double? get saldo {
