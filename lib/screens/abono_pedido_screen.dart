@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import '../models/abono.dart';
 import '../theme/app_colors.dart';
 import '../widgets/confirmar_salida.dart';
+import '../widgets/validacion_pedido.dart';
 
 class AbonoPedidoScreen extends StatefulWidget {
-  const AbonoPedidoScreen({super.key});
+  const AbonoPedidoScreen({super.key, this.saldoDisponible});
+
+  final double? saldoDisponible;
 
   @override
   State<AbonoPedidoScreen> createState() => _AbonoPedidoScreenState();
@@ -28,7 +31,7 @@ class _AbonoPedidoScreenState extends State<AbonoPedidoScreen>
     super.initState();
     _fechaInicial = DateTime.now();
     _fecha = _fechaInicial;
-    _fechaController = TextEditingController(text: _formatoFecha(_fecha));
+    _fechaController = TextEditingController(text: formatearFecha(_fecha));
     _montoController.addListener(_alEscribir);
   }
 
@@ -58,34 +61,39 @@ class _AbonoPedidoScreenState extends State<AbonoPedidoScreen>
     if (fecha != null) {
       setState(() {
         _fecha = fecha;
-        _fechaController.text = _formatoFecha(fecha);
+        _fechaController.text = formatearFecha(fecha);
       });
     }
   }
 
   String? _validarMonto(String? value) {
-    if (value == null || value.trim().isEmpty) {
-      return 'Este campo es obligatorio';
-    }
-    final monto = double.tryParse(value.trim());
-    if (monto == null) {
-      return 'Ingresa un número válido';
-    }
-    if (monto <= 0) {
-      return 'Debe ser mayor a 0';
-    }
-    return null;
+    return validarAbonoContrahSaldo(
+      valorMonto: value,
+      saldoDisponible: widget.saldoDisponible,
+    );
   }
 
   Future<void> _guardar() async {
     if (!_formKey.currentState!.validate()) {
+      _mostrarAviso('Revisa el monto del abono antes de guardarlo');
       return;
     }
     final abono = Abono(
       fecha: _fecha,
-      monto: double.parse(_montoController.text.trim()),
+      monto: parseMonto(_montoController.text)!,
     );
     await popRoute(abono);
+  }
+
+  void _mostrarAviso(String mensaje) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(mensaje),
+          backgroundColor: AppColors.alert,
+        ),
+      );
   }
 
   @override
@@ -97,10 +105,13 @@ class _AbonoPedidoScreenState extends State<AbonoPedidoScreen>
         child: Form(
           key: _formKey,
           canPop: popScopeCanPop,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           onPopInvokedWithResult: onPopInvoked,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              _SaldoDisponibleCard(saldoDisponible: widget.saldoDisponible),
+              const SizedBox(height: 16),
               TextFormField(
                 controller: _fechaController,
                 readOnly: true,
@@ -151,8 +162,42 @@ class _AbonoPedidoScreenState extends State<AbonoPedidoScreen>
   }
 }
 
-String _formatoFecha(DateTime fecha) {
-  final d = fecha.day.toString().padLeft(2, '0');
-  final m = fecha.month.toString().padLeft(2, '0');
-  return '$d/$m/${fecha.year}';
+class _SaldoDisponibleCard extends StatelessWidget {
+  const _SaldoDisponibleCard({required this.saldoDisponible});
+
+  final double? saldoDisponible;
+
+  @override
+  Widget build(BuildContext context) {
+    final sinTope = saldoDisponible == null;
+    final cubierto = !sinTope && saldoDisponible! <= 0;
+    final color = sinTope || cubierto ? AppColors.alert : AppColors.primary;
+    final mensaje = sinTope
+        ? 'Este pedido no tiene costo definido, los abonos se acumulan.'
+        : cubierto
+        ? 'El pedido ya está liquidado, no admite más abonos.'
+        : 'Saldo pendiente: ${formatearMonto(saldoDisponible!)}';
+    return Card(
+      elevation: 0,
+      color: color.withValues(alpha: 0.08),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Icon(
+              sinTope ? Icons.info_outline : Icons.account_balance_wallet_outlined,
+              color: color,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                mensaje,
+                style: TextStyle(color: color, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

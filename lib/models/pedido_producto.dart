@@ -2,6 +2,8 @@ import 'abono.dart';
 
 enum EstadoPedido { pendiente, retrasado, entregado, cancelado }
 
+const Object _sinCambio = Object();
+
 class PedidoProducto {
   final String id;
   final String cliente;
@@ -31,13 +33,13 @@ class PedidoProducto {
 
   PedidoProducto copyWith({
     String? cliente,
-    String? telefono,
+    Object? telefono = _sinCambio,
     String? producto,
     DateTime? fechaSolicitada,
     EstadoPedido? estado,
-    double? costo,
-    double? anticipo,
-    String? nota,
+    Object? costo = _sinCambio,
+    Object? anticipo = _sinCambio,
+    Object? nota = _sinCambio,
     List<Abono>? abonos,
   }) {
     return PedidoProducto(
@@ -47,10 +49,12 @@ class PedidoProducto {
       fechaSolicitada: fechaSolicitada ?? this.fechaSolicitada,
       usuarioCreador: usuarioCreador,
       estado: estado ?? this.estado,
-      telefono: telefono ?? this.telefono,
-      costo: costo ?? this.costo,
-      anticipo: anticipo ?? this.anticipo,
-      nota: nota ?? this.nota,
+      telefono: telefono == _sinCambio ? this.telefono : telefono as String?,
+      costo: costo == _sinCambio ? this.costo : costo as double?,
+      anticipo: anticipo == _sinCambio
+          ? this.anticipo
+          : anticipo as double?,
+      nota: nota == _sinCambio ? this.nota : nota as String?,
       abonos: abonos ?? this.abonos,
     );
   }
@@ -68,11 +72,28 @@ class PedidoProducto {
     return DateTime.now().isAfter(limite);
   }
 
+  EstadoPedido get estadoEfectivo =>
+      esPendienteVencido ? EstadoPedido.retrasado : estado;
+
   double get totalAbonado =>
       abonos.fold<double>(0, (suma, abono) => suma + abono.monto);
 
+  double get totalPagado => (anticipo ?? 0) + totalAbonado;
+
   double? get saldo {
-    if (costo == null) return null;
-    return costo! - (anticipo ?? 0) - totalAbonado;
+    final costoTotal = costo;
+    if (costoTotal == null) return null;
+    return redondearMonto(costoTotal - totalPagado);
   }
+
+  bool get saldoNegativo => (saldo ?? 0) < 0;
+
+  double? get topeAbono {
+    final saldoActual = saldo;
+    if (saldoActual == null) return null;
+    return saldoActual > 0 ? saldoActual : 0;
+  }
+
+  static double redondearMonto(double monto) =>
+      (monto * 100).roundToDouble() / 100;
 }

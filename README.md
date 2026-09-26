@@ -42,3 +42,17 @@
 - Los registros en el historial son de solo lectura (inmutables).
 - Debe existir un proceso automático que haga un borrado definitivo (hard delete) de los registros que lleven más de 3 semanas (21 días) en el historial.
 - Búsqueda y Filtros: Las consultas a Supabase deben incluir índices en los nombres de los clientes para búsquedas de texto eficientes, así como filtros rápidos por columna de estado.
+
+## Confirmación de Cambios Sin Guardar
+
+- Toda pantalla que capture o permita modificar información susceptible de perderse (alta de pedido, alta de abono y edición del detalle de un pedido) debe confirmar la salida cuando existan cambios sin guardar.
+
+- El bloqueo aplica tanto al botón de retroceso del AppBar como al gesto o botón de retroceso del sistema. Si no hay cambios pendientes, la pantalla se cierra sin intervención del usuario.
+
+- Al intentar salir con cambios pendientes se muestra un diálogo con el título "Descartar cambios" y el mensaje "Hay cambios sin guardar. Si sales ahora se perderán."
+
+- El diálogo ofrece dos acciones: "Seguir editando", que lo cierra y mantiene al usuario en la pantalla, y "Salir sin guardar", que descarta los cambios y cierra la pantalla. Esta última es una acción destructiva y debe pintarse con el Carmín (#D62246) del theme.
+
+- Las pantallas deben ofrecer un guardado en un solo paso ("Guardar" o "Guardar cambios") que cierre la pantalla sin pedir confirmación, dejando el descarte únicamente para el abandono manual del formulario.
+
+- La lógica es compartida: un único componente (el diálogo de confirmación más un mixin) controla el bloqueo de salida en todas las pantallas, de modo que agregar un formulario nuevo no duplique la implementación.

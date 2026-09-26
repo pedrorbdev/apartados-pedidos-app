@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
-import '../theme/app_colors.dart';
+import 'dialogo_confirmacion.dart';
 
 Future<bool> confirmarSalidaSinGuardar(
   BuildContext context, {
@@ -10,28 +10,16 @@ Future<bool> confirmarSalidaSinGuardar(
   String textoCancelar = 'Seguir editando',
   String textoConfirmar = 'Salir sin guardar',
 }) async {
-  final confirmado = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(titulo),
-      content: Text(mensaje),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: Text(textoCancelar),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.alert,
-            foregroundColor: Colors.white,
-          ),
-          child: Text(textoConfirmar),
-        ),
-      ],
-    ),
+  return confirmarAccion(
+    context,
+    titulo: titulo,
+    mensaje: mensaje,
+    detalle: 'Todo lo que edites en esta pantalla quedará sin guardar. '
+        'Vuelve atrás para conservar tus cambios.',
+    textoCancelar: textoCancelar,
+    textoConfirmar: textoConfirmar,
+    icono: Icons.edit_note,
   );
-  return confirmado ?? false;
 }
 
 mixin ConfirmarSalida<T extends StatefulWidget> on State<T> {

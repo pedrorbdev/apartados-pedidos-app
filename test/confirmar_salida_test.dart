@@ -5,6 +5,10 @@ import 'package:pedidos_apartados_app/models/pedido_producto.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_producto_screen.dart';
 import 'package:pedidos_apartados_app/screens/pedido_producto_detalle_screen.dart';
 
+final pedidoConSaldo = mockPedidosProductos.firstWhere(
+  (p) => (p.topeAbono ?? 0) > 0,
+);
+
 Future<void> _abrirNuevo(WidgetTester tester) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -37,7 +41,7 @@ Future<void> _abrirDetalle(WidgetTester tester) async {
               context,
               MaterialPageRoute<PedidoProducto>(
                 builder: (context) => PedidoProductoDetalleScreen(
-                  pedido: mockPedidosProductos.first,
+                  pedido: pedidoConSaldo,
                 ),
               ),
             ),
@@ -207,7 +211,7 @@ void main() {
                     context,
                     MaterialPageRoute<PedidoProducto>(
                       builder: (context) => PedidoProductoDetalleScreen(
-                        pedido: mockPedidosProductos.first,
+                        pedido: pedidoConSaldo,
                       ),
                     ),
                   );

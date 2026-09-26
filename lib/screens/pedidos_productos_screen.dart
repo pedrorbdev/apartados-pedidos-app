@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../data/mock_pedidos_productos.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
+import '../widgets/validacion_pedido.dart';
 import 'nuevo_pedido_producto_screen.dart';
 import 'pedido_producto_detalle_screen.dart';
 
@@ -18,16 +19,27 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
   EstadoPedido? _estado;
   DateTimeRange? _rango;
 
+  bool get _hayFiltros =>
+      _query.trim().isNotEmpty || _estado != null || _rango != null;
+
+  void _quitarFiltros() {
+    setState(() {
+      _query = '';
+      _estado = null;
+      _rango = null;
+    });
+  }
+
   List<PedidoProducto> get _filtrados {
     final q = _query.trim().toLowerCase();
     return mockPedidosProductos.where((p) {
       final coincideBusqueda = q.isEmpty ||
           p.cliente.toLowerCase().contains(q) ||
           p.producto.toLowerCase().contains(q);
-      final coincideEstado = _estado == null || p.estado == _estado;
+      final coincideEstado = _estado == null || p.estadoEfectivo == _estado;
+      final fecha = DateUtils.dateOnly(p.fechaSolicitada);
       final coincideRango = _rango == null ||
-          (!p.fechaSolicitada.isBefore(_rango!.start) &&
-              !p.fechaSolicitada.isAfter(_rango!.end));
+          (!fecha.isBefore(_rango!.start) && !fecha.isAfter(_rango!.end));
       return !p.esCerrado &&
           coincideBusqueda &&
           coincideEstado &&
@@ -35,17 +47,22 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
     }).toList();
   }
 
-  Future<void> _abrirDetalle(PedidoProducto pedido, int indice) async {
+  Future<void> _abrirDetalle(PedidoProducto pedido) async {
+    final id = pedido.id;
     final resultado = await Navigator.push<PedidoProducto>(
       context,
       MaterialPageRoute(
         builder: (context) => PedidoProductoDetalleScreen(pedido: pedido),
       ),
     );
-    if (resultado == null || indice < 0) {
+    if (resultado == null) {
       return;
     }
     if (!context.mounted) {
+      return;
+    }
+    final indice = mockPedidosProductos.indexWhere((p) => p.id == id);
+    if (indice < 0) {
       return;
     }
     setState(() => mockPedidosProductos[indice] = resultado);
@@ -59,7 +76,12 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
       initialDateRange: _rango,
     );
     if (rango != null) {
-      setState(() => _rango = rango);
+      setState(
+        () => _rango = DateTimeRange(
+          start: DateUtils.dateOnly(rango.start),
+          end: DateUtils.dateOnly(rango.end),
+        ),
+      );
     }
   }
 
@@ -125,8 +147,8 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      '${_formatoFecha(_rango!.start)} — '
-                      '${_formatoFecha(_rango!.end)}',
+                      '${formatearFecha(_rango!.start)} — '
+                      '${formatearFecha(_rango!.end)}',
                       style: const TextStyle(color: AppColors.text),
                     ),
                   ),
@@ -147,11 +169,9 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
             ),
           Expanded(
             child: registros.isEmpty
-                ? const Center(
-                    child: Text(
-                      'Sin resultados',
-                      style: TextStyle(color: AppColors.text),
-                    ),
+                ? _ListaVacia(
+                    hayFiltros: _hayFiltros,
+                    onQuitarFiltros: _quitarFiltros,
                   )
                 : ListView.separated(
                     padding: const EdgeInsets.all(16),
@@ -159,11 +179,9 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
                     separatorBuilder: (context, index) =>
                         const SizedBox(height: 12),
                     itemBuilder: (context, index) {
-                      final pedido = registros[index];
-                      final indice = mockPedidosProductos.indexOf(pedido);
                       return _PedidoCard(
-                        pedido: pedido,
-                        onTap: (p) => _abrirDetalle(p, indice),
+                        pedido: registros[index],
+                        onTap: _abrirDetalle,
                       );
                     },
                   ),
@@ -184,6 +202,12 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
           if (!context.mounted) {
             return;
           }
+          if (pedido.saldoNegativo) {
+            _mostrarAviso(
+              'El pedido se guardó con más dinero pagado que su costo, '
+              'revísalo en el detalle',
+            );
+          }
           setState(() => mockPedidosProductos.add(pedido));
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
@@ -199,6 +223,14 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
         child: const Icon(Icons.add),
       ),
     );
+  }
+
+  void _mostrarAviso(String mensaje) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(mensaje), backgroundColor: AppColors.alert),
+      );
   }
 
   Widget _chipEstado(EstadoPedido? estado, String label) {
@@ -250,7 +282,7 @@ class _PedidoCard extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                '${pedido.producto} · ${_formatoFecha(pedido.fechaSolicitada)}',
+                '${pedido.producto} · ${formatearFecha(pedido.fechaSolicitada)}',
                 style: const TextStyle(color: AppColors.text),
               ),
               const SizedBox(height: 8),
@@ -268,8 +300,104 @@ class _PedidoCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (pedido.costo != null) ...[
+                const SizedBox(height: 8),
+                _SaldoChip(pedido: pedido),
+              ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SaldoChip extends StatelessWidget {
+  const _SaldoChip({required this.pedido});
+
+  final PedidoProducto pedido;
+
+  @override
+  Widget build(BuildContext context) {
+    final saldo = pedido.saldo ?? 0;
+    final (color, texto) = switch (saldo) {
+      final valor when valor < 0 => (
+        AppColors.alert,
+        'Saldo a favor: ${formatearMonto(valor.abs())}',
+      ),
+      0 => (AppColors.primary, 'Pagado por completo'),
+      final valor => (
+        AppColors.primary,
+        'Saldo pendiente: ${formatearMonto(valor)}',
+      ),
+    };
+    return Row(
+      children: [
+        Icon(Icons.account_balance_wallet_outlined, size: 16, color: color),
+        const SizedBox(width: 4),
+        Text(
+          texto,
+          style: TextStyle(color: color, fontWeight: FontWeight.w600),
+        ),
+      ],
+    );
+  }
+}
+
+class _ListaVacia extends StatelessWidget {
+  const _ListaVacia({required this.hayFiltros, required this.onQuitarFiltros});
+
+  final bool hayFiltros;
+  final VoidCallback onQuitarFiltros;
+
+  @override
+  Widget build(BuildContext context) {
+    final titulo = hayFiltros
+        ? 'Ningún pedido coincide con los filtros'
+        : 'Todavía no hay pedidos registrados';
+    final mensaje = hayFiltros
+        ? 'Prueba con otro cliente, producto o estado.'
+        : 'Usa el botón + para registrar el primer pedido.';
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              hayFiltros ? Icons.search_off : Icons.inbox_outlined,
+              size: 48,
+              color: AppColors.text.withValues(alpha: 0.5),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              titulo,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppColors.text,
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              mensaje,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.text),
+            ),
+            if (hayFiltros) ...[
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: onQuitarFiltros,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: const BorderSide(color: AppColors.primary),
+                ),
+                icon: const Icon(Icons.filter_alt_off_outlined),
+                label: const Text('Quitar filtros'),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -283,10 +411,7 @@ class _EstadoBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final estado = pedido.esPendienteVencido
-        ? EstadoPedido.retrasado
-        : pedido.estado;
-    final color = switch (estado) {
+    final color = switch (pedido.estadoEfectivo) {
       EstadoPedido.pendiente => AppColors.secondary,
       EstadoPedido.retrasado => AppColors.alert,
       EstadoPedido.entregado => AppColors.primary,
@@ -299,7 +424,7 @@ class _EstadoBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
-        _nombreEstado(estado),
+        _nombreEstado(pedido.estadoEfectivo),
         style: const TextStyle(
           color: Colors.white,
           fontSize: 12,
@@ -317,10 +442,4 @@ String _nombreEstado(EstadoPedido estado) {
     EstadoPedido.entregado => 'Entregado',
     EstadoPedido.cancelado => 'Cancelado',
   };
-}
-
-String _formatoFecha(DateTime fecha) {
-  final d = fecha.day.toString().padLeft(2, '0');
-  final m = fecha.month.toString().padLeft(2, '0');
-  return '$d/$m/${fecha.year}';
 }

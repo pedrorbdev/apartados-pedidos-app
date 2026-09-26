@@ -5,6 +5,8 @@ import '../models/abono.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
 import '../widgets/confirmar_salida.dart';
+import '../widgets/dialogo_confirmacion.dart';
+import '../widgets/validacion_pedido.dart';
 import 'abono_pedido_screen.dart';
 
 class PedidoProductoDetalleScreen extends StatefulWidget {
@@ -21,6 +23,8 @@ class _PedidoProductoDetalleScreenState
     extends State<PedidoProductoDetalleScreen>
     with ConfirmarSalida {
   final _formKey = GlobalKey<FormState>();
+  final _costoKey = GlobalKey<FormFieldState<String>>();
+  final _anticipoKey = GlobalKey<FormFieldState<String>>();
   late final TextEditingController _clienteController;
   late final TextEditingController _telefonoController;
   late final TextEditingController _productoController;
@@ -72,6 +76,10 @@ class _PedidoProductoDetalleScreenState
     }
   }
 
+  void _revalidarAnticipo() => _anticipoKey.currentState?.validate();
+
+  void _revalidarCosto() => _costoKey.currentState?.validate();
+
   @override
   void initState() {
     super.initState();
@@ -92,7 +100,7 @@ class _PedidoProductoDetalleScreenState
     );
     _notaController = TextEditingController(text: _pedido.nota ?? '');
     _fechaController = TextEditingController(
-      text: _formatoFecha(_fechaSolicitada),
+      text: formatearFecha(_fechaSolicitada),
     );
     _fechaInicial = _fechaSolicitada;
     _estadoInicial = _pedido.estado;
@@ -106,6 +114,8 @@ class _PedidoProductoDetalleScreenState
     for (final controller in _campos) {
       controller.addListener(_alEditarCampos);
     }
+    _costoController.addListener(_revalidarAnticipo);
+    _anticipoController.addListener(_revalidarCosto);
   }
 
   @override
@@ -115,6 +125,8 @@ class _PedidoProductoDetalleScreenState
         ..removeListener(_alEditarCampos)
         ..dispose();
     }
+    _costoController.removeListener(_revalidarAnticipo);
+    _anticipoController.removeListener(_revalidarCosto);
     _fechaController.dispose();
     super.dispose();
   }
@@ -129,75 +141,81 @@ class _PedidoProductoDetalleScreenState
     if (fecha != null) {
       setState(() {
         _fechaSolicitada = fecha;
-        _fechaController.text = _formatoFecha(fecha);
+        _fechaController.text = formatearFecha(fecha);
       });
     }
   }
 
-  String? _validarObligatorio(String? value) {
-    if (value == null || value.trim().isEmpty) {
-      return 'Este campo es obligatorio';
-    }
-    return null;
-  }
-
-  String? _validarMontoOpcional(String? value) {
-    if (value == null || value.trim().isEmpty) {
-      return null;
-    }
-    final monto = double.tryParse(value);
-    if (monto == null) {
-      return 'Ingresa un número válido';
-    }
-    if (monto < 0) {
-      return 'Debe ser mayor o igual a 0';
-    }
-    return null;
-  }
-
   String? _validarCosto(String? value) {
-    final errorMonto = _validarMontoOpcional(value);
-    if (errorMonto != null) {
-      return errorMonto;
+    return validarCostoSinSaldoNegativo(
+      valorCosto: value,
+      valorAnticipo: _anticipoController.text,
+      totalAbonado: _pedido.totalAbonado,
+    );
+  }
+
+  String? _validarAnticipo(String? value) {
+    return validarAnticipoSinSaldoNegativo(
+      valorCosto: _costoController.text,
+      valorAnticipo: value,
+      totalAbonado: _pedido.totalAbonado,
+    );
+  }
+
+  bool _validarFormulario() {
+    final valido = _formKey.currentState?.validate() ?? false;
+    if (!valido) {
+      _desplazarAlPrimerError();
+      _mostrarAviso('Revisa los campos marcados antes de guardar');
     }
-    if (value != null && value.trim().isNotEmpty) {
-      final costo = double.tryParse(value);
-      final anticipo = double.tryParse(_anticipoController.text);
-      if (costo != null && anticipo != null && costo < anticipo) {
-        return 'El costo no puede ser menor a lo ya pagado '
-            '(${anticipo.toStringAsFixed(2)})';
+    return valido;
+  }
+
+  void _desplazarAlPrimerError() {
+    final campos = _formKey.currentState?.fields ?? const [];
+    for (final campo in campos) {
+      if (campo.hasError) {
+        Scrollable.ensureVisible(
+          campo.context,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+          alignment: 0.2,
+        );
+        return;
       }
     }
-    return null;
+  }
+
+  void _mostrarAviso(String mensaje) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(mensaje),
+          backgroundColor: AppColors.alert,
+        ),
+      );
   }
 
   Future<void> _eliminarAbono(int indice) async {
     final abono = _pedido.abonos[indice];
-    final confirmado = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Eliminar abono'),
-        content: Text(
-          '¿Confirmas eliminar el abono de $_formatoMonto(abono.monto) '
-          'del ${_formatoFecha(abono.fecha)}?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.alert,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Sí, eliminar'),
-          ),
-        ],
-      ),
+    final saldoAntes = _pedido.saldo;
+    final detalle = saldoAntes == null
+        ? 'El pedido no tiene costo definido, así que el saldo no cambia.'
+        : 'El saldo pendiente pasará de ${formatearMonto(saldoAntes)} a '
+              '${formatearMonto(saldoAntes + abono.monto)}. '
+              'Esta acción no se puede deshacer.';
+    final confirmado = await confirmarAccion(
+      context,
+      titulo: '¿Eliminar este abono?',
+      mensaje:
+          'Se eliminará el abono de ${formatearMonto(abono.monto)} '
+          'del ${formatearFecha(abono.fecha)}.',
+      detalle: detalle,
+      textoConfirmar: 'Sí, eliminar',
+      icono: Icons.delete_outline,
     );
-    if (confirmado != true || !mounted) {
+    if (!confirmado || !mounted) {
       return;
     }
     final abonos = [..._pedido.abonos]..removeAt(indice);
@@ -206,7 +224,7 @@ class _PedidoProductoDetalleScreenState
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('Abono de $_formatoMonto(abono.monto) eliminado'),
+          content: Text('Abono de ${formatearMonto(abono.monto)} eliminado'),
         ),
       );
   }
@@ -214,9 +232,20 @@ class _PedidoProductoDetalleScreenState
   Future<void> _agregarAbono() async {
     final abono = await Navigator.push<Abono>(
       context,
-      MaterialPageRoute(builder: (context) => const AbonoPedidoScreen()),
+      MaterialPageRoute(
+        builder: (context) =>
+            AbonoPedidoScreen(saldoDisponible: _pedido.topeAbono),
+      ),
     );
     if (abono == null || !mounted) {
+      return;
+    }
+    final saldoActual = _pedido.topeAbono;
+    if (saldoActual != null && abono.monto > saldoActual) {
+      _mostrarAviso(
+        'El abono de ${formatearMonto(abono.monto)} supera el saldo '
+        'pendiente de ${formatearMonto(saldoActual)}',
+      );
       return;
     }
     setState(
@@ -226,48 +255,37 @@ class _PedidoProductoDetalleScreenState
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('Abono de $_formatoMonto(abono.monto) registrado'),
+          content: Text('Abono de ${formatearMonto(abono.monto)} registrado'),
         ),
       );
   }
 
   Future<void> _confirmarCambioEstado(EstadoPedido nuevoEstado) async {
     final esEntrega = nuevoEstado == EstadoPedido.entregado;
-    final confirmado = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          esEntrega ? 'Marcar como entregado' : 'Marcar como cancelado',
-        ),
-        content: Text(
-          esEntrega
-              ? '¿Confirmas que el pedido de ${_pedido.cliente} ya fue entregado?'
-              : '¿Confirmas que el pedido de ${_pedido.cliente} fue cancelado?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: esEntrega ? AppColors.primary : AppColors.alert,
-              foregroundColor: Colors.white,
-            ),
-            child: Text(esEntrega ? 'Sí, entregado' : 'Sí, cancelar'),
-          ),
-        ],
-      ),
+    final confirmado = await confirmarAccion(
+      context,
+      titulo: esEntrega ? '¿Marcar como entregado?' : '¿Cancelar este pedido?',
+      mensaje: esEntrega
+          ? 'El pedido de ${_pedido.cliente} quedará como entregado.'
+          : 'El pedido de ${_pedido.cliente} quedará como cancelado.',
+      detalle: esEntrega
+          ? 'Dejará de admitir abonos y no se puede volver a un estado '
+                'pendiente.'
+          : 'Dejará de admitir abonos, pero conserva todo su historial.',
+      textoConfirmar: esEntrega ? 'Sí, entregado' : 'Sí, cancelar',
+      icono: esEntrega
+          ? Icons.check_circle_outline
+          : Icons.cancel_outlined,
+      color: esEntrega ? AppColors.primary : AppColors.alert,
     );
-    if (confirmado != true || !mounted) {
+    if (!confirmado || !mounted) {
       return;
     }
     setState(() => _pedido = _pedido.copyWith(estado: nuevoEstado));
   }
 
   Future<void> _guardar() async {
-    if (!_formKey.currentState!.validate()) {
+    if (!_validarFormulario()) {
       return;
     }
     final nota = _notaController.text.trim();
@@ -277,8 +295,8 @@ class _PedidoProductoDetalleScreenState
         telefono: _telefonoController.text.trim(),
         producto: _productoController.text.trim(),
         fechaSolicitada: _fechaSolicitada,
-        costo: double.tryParse(_costoController.text.trim()),
-        anticipo: double.tryParse(_anticipoController.text.trim()),
+        costo: parseMonto(_costoController.text),
+        anticipo: parseMonto(_anticipoController.text),
         nota: nota.isEmpty ? null : nota,
       ),
     );
@@ -301,6 +319,7 @@ class _PedidoProductoDetalleScreenState
         child: Form(
           key: _formKey,
           canPop: popScopeCanPop,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           onPopInvokedWithResult: onPopInvoked,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -375,21 +394,21 @@ class _PedidoProductoDetalleScreenState
               const SizedBox(height: 16),
               TextFormField(
                 controller: _clienteController,
-                validator: _validarObligatorio,
+                validator: validarObligatorio,
                 textCapitalization: TextCapitalization.words,
                 decoration: _decoration('Cliente', Icons.person_outline),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _telefonoController,
-                validator: _validarObligatorio,
+                validator: validarObligatorio,
                 keyboardType: TextInputType.phone,
                 decoration: _decoration('Teléfono', Icons.phone_outlined),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _productoController,
-                validator: _validarObligatorio,
+                validator: validarObligatorio,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: _decoration(
                   'Producto',
@@ -408,6 +427,7 @@ class _PedidoProductoDetalleScreenState
               ),
               const SizedBox(height: 16),
               TextFormField(
+                key: _costoKey,
                 controller: _costoController,
                 validator: _validarCosto,
                 keyboardType: const TextInputType.numberWithOptions(
@@ -417,8 +437,9 @@ class _PedidoProductoDetalleScreenState
               ),
               const SizedBox(height: 16),
               TextFormField(
+                key: _anticipoKey,
                 controller: _anticipoController,
-                validator: _validarMontoOpcional,
+                validator: _validarAnticipo,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
@@ -503,6 +524,12 @@ class _ResumenFinancieroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final saldo = pedido.saldo;
+    final etiquetaSaldo = switch (saldo) {
+      null => null,
+      final valor when valor < 0 => 'Saldo a favor del cliente',
+      final valor when valor == 0 => 'Estado de cuenta',
+      _ => 'Saldo pendiente',
+    };
     return Card(
       elevation: 0,
       color: Colors.white,
@@ -532,27 +559,88 @@ class _ResumenFinancieroCard extends StatelessWidget {
             ] else
               _FilaResumen(
                 etiqueta: 'Costo',
-                valor: _formatoMonto(pedido.costo!),
+                valor: formatearMonto(pedido.costo!),
               ),
             _FilaResumen(
               etiqueta: 'Anticipo',
               valor: pedido.anticipo == null
                   ? 'Sin anticipo'
-                  : _formatoMonto(pedido.anticipo!),
+                  : formatearMonto(pedido.anticipo!),
             ),
             _FilaResumen(
               etiqueta: 'Total abonado',
-              valor: _formatoMonto(pedido.totalAbonado),
+              valor: formatearMonto(pedido.totalAbonado),
             ),
             if (saldo != null)
               _FilaResumen(
-                etiqueta: 'Saldo',
-                valor: _formatoMonto(saldo),
+                etiqueta: etiquetaSaldo!,
+                valor: saldo < 0
+                    ? formatearMonto(saldo.abs())
+                    : formatearMonto(saldo),
                 destacado: true,
                 color: saldo <= 0 ? AppColors.alert : AppColors.primary,
               ),
+            if (pedido.saldoNegativo) ...[
+              const SizedBox(height: 8),
+              const _AvisoResumen(
+                texto:
+                    'Hay más dinero pagado que el costo del pedido. Ajusta el '
+                    'costo, el anticipo o elimina abonos para cuadrarlo.',
+              ),
+            ] else if (saldo == 0 && pedido.costo != null) ...[
+              const SizedBox(height: 8),
+              const _AvisoResumen(
+                texto: 'El pedido está pagado por completo.',
+                color: AppColors.primary,
+                icono: Icons.check_circle_outline,
+              ),
+            ] else if (saldo == null && pedido.abonos.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              const _AvisoResumen(
+                texto:
+                    'El pedido no tiene costo definido, los abonos solo se '
+                    'acumulan.',
+              ),
+            ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _AvisoResumen extends StatelessWidget {
+  const _AvisoResumen({
+    required this.texto,
+    this.color = AppColors.alert,
+    this.icono = Icons.warning_amber_rounded,
+  });
+
+  final String texto;
+  final Color color;
+  final IconData icono;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icono, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              texto,
+              style: TextStyle(color: color, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -691,13 +779,13 @@ class _FilaAbono extends StatelessWidget {
               ),
               const SizedBox(width: 4),
               Text(
-                _formatoFecha(abono.fecha),
+                formatearFecha(abono.fecha),
                 style: const TextStyle(color: AppColors.text),
               ),
             ],
           ),
           Text(
-            _formatoMonto(abono.monto),
+            formatearMonto(abono.monto),
             style: const TextStyle(
               color: AppColors.text,
               fontWeight: FontWeight.w600,
@@ -755,11 +843,3 @@ String _nombreEstado(EstadoPedido estado) {
     EstadoPedido.cancelado => 'Cancelado',
   };
 }
-
-String _formatoFecha(DateTime fecha) {
-  final d = fecha.day.toString().padLeft(2, '0');
-  final m = fecha.month.toString().padLeft(2, '0');
-  return '$d/$m/${fecha.year}';
-}
-
-String _formatoMonto(double monto) => '\$${monto.toStringAsFixed(2)}';
