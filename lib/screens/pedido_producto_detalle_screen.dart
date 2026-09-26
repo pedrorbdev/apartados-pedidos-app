@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../models/abono.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
+import 'abono_pedido_screen.dart';
 
 class PedidoProductoDetalleScreen extends StatefulWidget {
   const PedidoProductoDetalleScreen({super.key, required this.pedido});
@@ -110,6 +112,64 @@ class _PedidoProductoDetalleScreenState
       }
     }
     return null;
+  }
+
+  Future<void> _eliminarAbono(int indice) async {
+    final abono = _pedido.abonos[indice];
+    final confirmado = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Eliminar abono'),
+        content: Text(
+          '¿Confirmas eliminar el abono de $_formatoMonto(abono.monto) '
+          'del ${_formatoFecha(abono.fecha)}?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.alert,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Sí, eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmado != true || !mounted) {
+      return;
+    }
+    final abonos = [..._pedido.abonos]..removeAt(indice);
+    setState(() => _pedido = _pedido.copyWith(abonos: abonos));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text('Abono de $_formatoMonto(abono.monto) eliminado')),
+      );
+  }
+
+  Future<void> _agregarAbono() async {
+    final abono = await Navigator.push<Abono>(
+      context,
+      MaterialPageRoute(builder: (context) => const AbonoPedidoScreen()),
+    );
+    if (abono == null || !mounted) {
+      return;
+    }
+    setState(
+      () => _pedido = _pedido.copyWith(
+        abonos: [..._pedido.abonos, abono],
+      ),
+    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text('Abono de $_formatoMonto(abono.monto) registrado')),
+      );
   }
 
   Future<void> _confirmarCambioEstado(EstadoPedido nuevoEstado) async {
@@ -224,6 +284,14 @@ class _PedidoProductoDetalleScreenState
                     ],
                   ),
                 ),
+              ),
+              const SizedBox(height: 16),
+              _ResumenFinancieroCard(pedido: _pedido),
+              const SizedBox(height: 16),
+              _AbonosCard(
+                pedido: _pedido,
+                onAgregar: _pedido.esCerrado ? null : _agregarAbono,
+                onEliminar: _pedido.esCerrado ? null : _eliminarAbono,
               ),
               const SizedBox(height: 16),
               TextFormField(
@@ -344,6 +412,227 @@ class _PedidoProductoDetalleScreenState
   }
 }
 
+class _ResumenFinancieroCard extends StatelessWidget {
+  const _ResumenFinancieroCard({required this.pedido});
+
+  final PedidoProducto pedido;
+
+  @override
+  Widget build(BuildContext context) {
+    final saldo = pedido.saldo;
+    return Card(
+      elevation: 0,
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Resumen financiero',
+              style: TextStyle(
+                color: AppColors.text,
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (saldo == null) ...[
+              const Text(
+                'Sin costo definido',
+                style: TextStyle(
+                  color: AppColors.alert,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+            ] else
+              _FilaResumen(
+                etiqueta: 'Costo',
+                valor: _formatoMonto(pedido.costo!),
+              ),
+            _FilaResumen(
+              etiqueta: 'Anticipo',
+              valor: pedido.anticipo == null
+                  ? 'Sin anticipo'
+                  : _formatoMonto(pedido.anticipo!),
+            ),
+            _FilaResumen(
+              etiqueta: 'Total abonado',
+              valor: _formatoMonto(pedido.totalAbonado),
+            ),
+            if (saldo != null)
+              _FilaResumen(
+                etiqueta: 'Saldo',
+                valor: _formatoMonto(saldo),
+                destacado: true,
+                color: saldo <= 0 ? AppColors.alert : AppColors.primary,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FilaResumen extends StatelessWidget {
+  const _FilaResumen({
+    required this.etiqueta,
+    required this.valor,
+    this.destacado = false,
+    this.color,
+  });
+
+  final String etiqueta;
+  final String valor;
+  final bool destacado;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            etiqueta,
+            style: TextStyle(
+              color: AppColors.text,
+              fontWeight: destacado ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+          Text(
+            valor,
+            style: TextStyle(
+              color: color ?? AppColors.text,
+              fontWeight: destacado ? FontWeight.bold : FontWeight.normal,
+              fontSize: destacado ? 16 : 14,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AbonosCard extends StatelessWidget {
+  const _AbonosCard({
+    required this.pedido,
+    required this.onAgregar,
+    required this.onEliminar,
+  });
+
+  final PedidoProducto pedido;
+  final VoidCallback? onAgregar;
+  final void Function(int indice)? onEliminar;
+
+  @override
+  Widget build(BuildContext context) {
+    final abonos = pedido.abonos.asMap().entries.toList()
+      ..sort((a, b) => b.value.fecha.compareTo(a.value.fecha));
+
+    return Card(
+      elevation: 0,
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Abonos (${abonos.length})',
+              style: const TextStyle(
+                color: AppColors.text,
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (abonos.isEmpty)
+              const Text(
+                'Sin abonos registrados',
+                style: TextStyle(color: AppColors.text),
+              )
+            else
+              for (final entrada in abonos)
+                _FilaAbono(
+                  abono: entrada.value,
+                  onEliminar: onEliminar == null
+                      ? null
+                      : () => onEliminar!(entrada.key),
+                ),
+            if (onAgregar != null) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: onAgregar,
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: AppColors.secondary,
+                  foregroundColor: AppColors.text,
+                  side: const BorderSide(color: AppColors.secondary),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 12,
+                  ),
+                ),
+                icon: const Icon(Icons.add_circle_outline),
+                label: const Text('Agregar abono'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FilaAbono extends StatelessWidget {
+  const _FilaAbono({required this.abono, required this.onEliminar});
+
+  final Abono abono;
+  final VoidCallback? onEliminar;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.payments_outlined,
+                size: 16,
+                color: AppColors.text,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                _formatoFecha(abono.fecha),
+                style: const TextStyle(color: AppColors.text),
+              ),
+            ],
+          ),
+          Text(
+            _formatoMonto(abono.monto),
+            style: const TextStyle(
+              color: AppColors.text,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (onEliminar != null)
+            IconButton(
+              onPressed: onEliminar,
+              icon: const Icon(Icons.delete_outline),
+              color: AppColors.alert,
+              tooltip: 'Eliminar abono',
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _EstadoBadge extends StatelessWidget {
   const _EstadoBadge({required this.estado});
 
@@ -389,3 +678,5 @@ String _formatoFecha(DateTime fecha) {
   final m = fecha.month.toString().padLeft(2, '0');
   return '$d/$m/${fecha.year}';
 }
+
+String _formatoMonto(double monto) => '\$${monto.toStringAsFixed(2)}';

@@ -1,3 +1,4 @@
+import '../models/abono.dart';
 import '../models/pedido_producto.dart';
 
 final mockPedidosProductos = <PedidoProducto>[
@@ -8,6 +9,13 @@ final mockPedidosProductos = <PedidoProducto>[
     fechaSolicitada: DateTime(2026, 9, 25),
     usuarioCreador: 'María López',
     estado: EstadoPedido.pendiente,
+    costo: 2500,
+    anticipo: 500,
+    abonos: [
+      Abono(fecha: DateTime(2026, 9, 10), monto: 700),
+      Abono(fecha: DateTime(2026, 9, 18), monto: 800),
+      Abono(fecha: DateTime(2026, 9, 24), monto: 500),
+    ],
   ),
   PedidoProducto(
     id: 'p002',
@@ -24,6 +32,12 @@ final mockPedidosProductos = <PedidoProducto>[
     fechaSolicitada: DateTime(2026, 9, 30),
     usuarioCreador: 'María López',
     estado: EstadoPedido.pendiente,
+    costo: 1800,
+    anticipo: 400,
+    abonos: [
+      Abono(fecha: DateTime(2026, 9, 12), monto: 500),
+      Abono(fecha: DateTime(2026, 9, 26), monto: 300),
+    ],
   ),
   PedidoProducto(
     id: 'p004',
@@ -40,6 +54,9 @@ final mockPedidosProductos = <PedidoProducto>[
     fechaSolicitada: DateTime(2026, 10, 5),
     usuarioCreador: 'Juan Pérez',
     estado: EstadoPedido.pendiente,
+    costo: 600,
+    anticipo: 200,
+    abonos: [Abono(fecha: DateTime(2026, 9, 28), monto: 150)],
   ),
   PedidoProducto(
     id: 'p006',
@@ -56,6 +73,11 @@ final mockPedidosProductos = <PedidoProducto>[
     fechaSolicitada: DateTime(2026, 10, 12),
     usuarioCreador: 'Ana Gómez',
     estado: EstadoPedido.pendiente,
+    anticipo: 300,
+    abonos: [
+      Abono(fecha: DateTime(2026, 10, 2), monto: 200),
+      Abono(fecha: DateTime(2026, 10, 9), monto: 100),
+    ],
   ),
   PedidoProducto(
     id: 'p008',
@@ -72,6 +94,9 @@ final mockPedidosProductos = <PedidoProducto>[
     fechaSolicitada: DateTime(2026, 9, 22),
     usuarioCreador: 'María López',
     estado: EstadoPedido.retrasado,
+    costo: 350,
+    anticipo: 150,
+    abonos: [Abono(fecha: DateTime(2026, 9, 20), monto: 200)],
   ),
   PedidoProducto(
     id: 'p010',

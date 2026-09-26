@@ -1,3 +1,5 @@
+import 'abono.dart';
+
 enum EstadoPedido { pendiente, retrasado, entregado, cancelado }
 
 class PedidoProducto {
@@ -11,6 +13,7 @@ class PedidoProducto {
   final double? costo;
   final double? anticipo;
   final String? nota;
+  final List<Abono> abonos;
 
   const PedidoProducto({
     required this.id,
@@ -23,6 +26,7 @@ class PedidoProducto {
     this.costo,
     this.anticipo,
     this.nota,
+    this.abonos = const [],
   });
 
   PedidoProducto copyWith({
@@ -34,6 +38,7 @@ class PedidoProducto {
     double? costo,
     double? anticipo,
     String? nota,
+    List<Abono>? abonos,
   }) {
     return PedidoProducto(
       id: id,
@@ -46,6 +51,7 @@ class PedidoProducto {
       costo: costo ?? this.costo,
       anticipo: anticipo ?? this.anticipo,
       nota: nota ?? this.nota,
+      abonos: abonos ?? this.abonos,
     );
   }
 
@@ -62,8 +68,11 @@ class PedidoProducto {
     return DateTime.now().isAfter(limite);
   }
 
+  double get totalAbonado =>
+      abonos.fold<double>(0, (suma, abono) => suma + abono.monto);
+
   double? get saldo {
     if (costo == null) return null;
-    return costo! - (anticipo ?? 0);
+    return costo! - (anticipo ?? 0) - totalAbonado;
   }
 }
