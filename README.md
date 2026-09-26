@@ -27,7 +27,7 @@
 
 1. Pedidos de Productos
 
-- Gestión estándar de ventas donde los clientes solicitan artículos con una fecha de entrega fija.Campos requeridos: Cliente, teléfono, producto, fecha solicitada. Opcionales: costo, anticipo.Lógica de saldos: El sistema calcula automáticamente el saldo restante (Costo - Anticipo - Abonos). Si no hay costo definido, los abonos solo se acumulan.Flujo de estados:Pendiente (Estado inicial automático).Retrasado (Automático si la fecha actual supera la fecha solicitada).Entregado / Cancelado (Transición manual. Al activarse, el pedido desaparece del listado principal y pasa al historial).
+- Gestión estándar de ventas donde los clientes solicitan artículos con una fecha de entrega fija.Campos requeridos: Cliente, teléfono, producto, fecha solicitada. Opcionales: costo, anticipo, nota (texto libre multilínea, hasta 3 líneas, para aclaraciones del pedido; se captura al crear el registro y no se muestra en el listado).Lógica de saldos: El sistema calcula automáticamente el saldo restante (Costo - Anticipo - Abonos). Si no hay costo definido, los abonos solo se acumulan.Flujo de estados:Pendiente (Estado inicial automático).Retrasado (Automático si la fecha actual supera la fecha solicitada).Entregado / Cancelado (Transición manual. Al activarse, el pedido desaparece del listado principal y pasa al historial).
 
 2. Pedidos de Manualidades
 
