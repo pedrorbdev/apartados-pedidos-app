@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/abono.dart';
 import '../theme/app_colors.dart';
+import '../widgets/confirmar_salida.dart';
 
 class AbonoPedidoScreen extends StatefulWidget {
   const AbonoPedidoScreen({super.key});
@@ -10,23 +11,39 @@ class AbonoPedidoScreen extends StatefulWidget {
   State<AbonoPedidoScreen> createState() => _AbonoPedidoScreenState();
 }
 
-class _AbonoPedidoScreenState extends State<AbonoPedidoScreen> {
+class _AbonoPedidoScreenState extends State<AbonoPedidoScreen>
+    with ConfirmarSalida {
   final _formKey = GlobalKey<FormState>();
   final _montoController = TextEditingController();
-  final _fechaController = TextEditingController(
-    text: _formatoFecha(DateTime.now()),
-  );
+  late final TextEditingController _fechaController;
+  late DateTime _fechaInicial;
   late DateTime _fecha;
+  bool _conTexto = false;
+
+  @override
+  bool get hayCambios => _conTexto || _fecha != _fechaInicial;
 
   @override
   void initState() {
     super.initState();
-    _fecha = DateTime.now();
+    _fechaInicial = DateTime.now();
+    _fecha = _fechaInicial;
+    _fechaController = TextEditingController(text: _formatoFecha(_fecha));
+    _montoController.addListener(_alEscribir);
+  }
+
+  void _alEscribir() {
+    final conTexto = _montoController.text.trim().isNotEmpty;
+    if (conTexto != _conTexto) {
+      setState(() => _conTexto = conTexto);
+    }
   }
 
   @override
   void dispose() {
-    _montoController.dispose();
+    _montoController
+      ..removeListener(_alEscribir)
+      ..dispose();
     _fechaController.dispose();
     super.dispose();
   }
@@ -60,7 +77,7 @@ class _AbonoPedidoScreenState extends State<AbonoPedidoScreen> {
     return null;
   }
 
-  void _guardar() {
+  Future<void> _guardar() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
@@ -68,7 +85,7 @@ class _AbonoPedidoScreenState extends State<AbonoPedidoScreen> {
       fecha: _fecha,
       monto: double.parse(_montoController.text.trim()),
     );
-    Navigator.pop(context, abono);
+    await popRoute(abono);
   }
 
   @override
@@ -79,6 +96,8 @@ class _AbonoPedidoScreenState extends State<AbonoPedidoScreen> {
         padding: const EdgeInsets.all(16),
         child: Form(
           key: _formKey,
+          canPop: popScopeCanPop,
+          onPopInvokedWithResult: onPopInvoked,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

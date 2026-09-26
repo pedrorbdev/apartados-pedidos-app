@@ -1,0 +1,234 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pedidos_apartados_app/data/mock_pedidos_productos.dart';
+import 'package:pedidos_apartados_app/models/pedido_producto.dart';
+import 'package:pedidos_apartados_app/screens/nuevo_pedido_producto_screen.dart';
+import 'package:pedidos_apartados_app/screens/pedido_producto_detalle_screen.dart';
+
+Future<void> _abrirNuevo(WidgetTester tester) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<PedidoProducto>(
+                builder: (context) => const NuevoPedidoProductoScreen(),
+              ),
+            ),
+            child: const Text('abrir'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('abrir'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _abrirDetalle(WidgetTester tester) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<PedidoProducto>(
+                builder: (context) => PedidoProductoDetalleScreen(
+                  pedido: mockPedidosProductos.first,
+                ),
+              ),
+            ),
+            child: const Text('abrir'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('abrir'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  group('nuevo pedido', () {
+    testWidgets('sin cambios, el back cierra sin diálogo', (tester) async {
+      await _abrirNuevo(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('Nuevo Pedido'), findsNothing);
+      expect(find.text('abrir'), findsOneWidget);
+    });
+
+    testWidgets('con cambios, el back muestra el diálogo y cancelar conserva', (
+      tester,
+    ) async {
+      await _abrirNuevo(tester);
+      await tester.enterText(find.byType(TextFormField).first, 'Ana');
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+      expect(
+        find.text('Hay cambios sin guardar. Si sales ahora se perderán.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Seguir editando'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nuevo Pedido'), findsOneWidget);
+    });
+
+    testWidgets('con cambios, confirmar el descarte cierra', (tester) async {
+      await _abrirNuevo(tester);
+      await tester.enterText(find.byType(TextFormField).first, 'Ana');
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Salir sin guardar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('Nuevo Pedido'), findsNothing);
+      expect(find.text('abrir'), findsOneWidget);
+    });
+
+    testWidgets('cambiar la fecha marca cambios pendientes', (tester) async {
+      await _abrirNuevo(tester);
+      await tester.ensureVisible(find.byType(TextFormField).at(3));
+      await tester.tap(find.byType(TextFormField).at(3));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets('guardar cierra con el modelo y sin diálogo', (tester) async {
+      PedidoProducto? resultado;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  resultado = await Navigator.push<PedidoProducto>(
+                    context,
+                    MaterialPageRoute<PedidoProducto>(
+                      builder: (context) => const NuevoPedidoProductoScreen(),
+                    ),
+                  );
+                },
+                child: const Text('abrir'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('abrir'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).at(0), 'Ana');
+      await tester.enterText(find.byType(TextFormField).at(1), '555');
+      await tester.enterText(find.byType(TextFormField).at(2), 'Vaso');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('Nuevo Pedido'), findsNothing);
+      expect(find.text('abrir'), findsOneWidget);
+      expect(resultado?.cliente, 'Ana');
+    });
+  });
+
+  group('detalle del pedido', () {
+    testWidgets('sin cambios, el back cierra sin diálogo', (tester) async {
+      await _abrirDetalle(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('Detalle del pedido'), findsNothing);
+    });
+
+    testWidgets('editar un campo marca cambios pendientes', (tester) async {
+      await _abrirDetalle(tester);
+      await tester.enterText(find.byType(TextFormField).first, 'Otro cliente');
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets('agregar un abono marca cambios pendientes', (tester) async {
+      await _abrirDetalle(tester);
+      await tester.ensureVisible(find.text('Agregar abono'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Agregar abono'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).last, '50');
+      await tester.ensureVisible(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nuevo Abono'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets('marcar como entregado marca cambios pendientes', (
+      tester,
+    ) async {
+      await _abrirDetalle(tester);
+      await tester.ensureVisible(find.text('Marcar como entregado'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Marcar como entregado'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sí, entregado'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets('guardar cambios cierra con el pedido y sin diálogo', (
+      tester,
+    ) async {
+      PedidoProducto? resultado;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  resultado = await Navigator.push<PedidoProducto>(
+                    context,
+                    MaterialPageRoute<PedidoProducto>(
+                      builder: (context) => PedidoProductoDetalleScreen(
+                        pedido: mockPedidosProductos.first,
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('abrir'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('abrir'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, 'Otro cliente');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Guardar cambios'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar cambios'));
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('Detalle del pedido'), findsNothing);
+      expect(resultado?.cliente, 'Otro cliente');
+    });
+  });
+}

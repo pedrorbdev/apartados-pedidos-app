@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/abono.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
+import '../widgets/confirmar_salida.dart';
 import 'abono_pedido_screen.dart';
 
 class PedidoProductoDetalleScreen extends StatefulWidget {
@@ -16,7 +18,8 @@ class PedidoProductoDetalleScreen extends StatefulWidget {
 }
 
 class _PedidoProductoDetalleScreenState
-    extends State<PedidoProductoDetalleScreen> {
+    extends State<PedidoProductoDetalleScreen>
+    with ConfirmarSalida {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _clienteController;
   late final TextEditingController _telefonoController;
@@ -27,6 +30,47 @@ class _PedidoProductoDetalleScreenState
   late final TextEditingController _fechaController;
   late PedidoProducto _pedido;
   late DateTime _fechaSolicitada;
+  late final DateTime _fechaInicial;
+  late final EstadoPedido _estadoInicial;
+  late final List<Abono> _abonosInicial;
+  late final String _clienteInicial;
+  late final String _telefonoInicial;
+  late final String _productoInicial;
+  late final String _costoInicial;
+  late final String _anticipoInicial;
+  late final String _notaInicial;
+  bool _camposModificados = false;
+
+  List<TextEditingController> get _campos => [
+    _clienteController,
+    _telefonoController,
+    _productoController,
+    _costoController,
+    _anticipoController,
+    _notaController,
+  ];
+
+  bool get _hayCamposModificados =>
+      _clienteController.text != _clienteInicial ||
+      _telefonoController.text != _telefonoInicial ||
+      _productoController.text != _productoInicial ||
+      _costoController.text != _costoInicial ||
+      _anticipoController.text != _anticipoInicial ||
+      _notaController.text != _notaInicial;
+
+  @override
+  bool get hayCambios =>
+      _camposModificados ||
+      _fechaSolicitada != _fechaInicial ||
+      _pedido.estado != _estadoInicial ||
+      !listEquals(_abonosInicial, _pedido.abonos);
+
+  void _alEditarCampos() {
+    final modificados = _hayCamposModificados;
+    if (modificados != _camposModificados) {
+      setState(() => _camposModificados = modificados);
+    }
+  }
 
   @override
   void initState() {
@@ -42,22 +86,35 @@ class _PedidoProductoDetalleScreenState
       text: _pedido.costo == null ? '' : _pedido.costo!.toStringAsFixed(2),
     );
     _anticipoController = TextEditingController(
-      text: _pedido.anticipo == null ? '' : _pedido.anticipo!.toStringAsFixed(2),
+      text: _pedido.anticipo == null
+          ? ''
+          : _pedido.anticipo!.toStringAsFixed(2),
     );
     _notaController = TextEditingController(text: _pedido.nota ?? '');
     _fechaController = TextEditingController(
       text: _formatoFecha(_fechaSolicitada),
     );
+    _fechaInicial = _fechaSolicitada;
+    _estadoInicial = _pedido.estado;
+    _abonosInicial = _pedido.abonos;
+    _clienteInicial = _clienteController.text;
+    _telefonoInicial = _telefonoController.text;
+    _productoInicial = _productoController.text;
+    _costoInicial = _costoController.text;
+    _anticipoInicial = _anticipoController.text;
+    _notaInicial = _notaController.text;
+    for (final controller in _campos) {
+      controller.addListener(_alEditarCampos);
+    }
   }
 
   @override
   void dispose() {
-    _clienteController.dispose();
-    _telefonoController.dispose();
-    _productoController.dispose();
-    _costoController.dispose();
-    _anticipoController.dispose();
-    _notaController.dispose();
+    for (final controller in _campos) {
+      controller
+        ..removeListener(_alEditarCampos)
+        ..dispose();
+    }
     _fechaController.dispose();
     super.dispose();
   }
@@ -148,7 +205,9 @@ class _PedidoProductoDetalleScreenState
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(content: Text('Abono de $_formatoMonto(abono.monto) eliminado')),
+        SnackBar(
+          content: Text('Abono de $_formatoMonto(abono.monto) eliminado'),
+        ),
       );
   }
 
@@ -161,14 +220,14 @@ class _PedidoProductoDetalleScreenState
       return;
     }
     setState(
-      () => _pedido = _pedido.copyWith(
-        abonos: [..._pedido.abonos, abono],
-      ),
+      () => _pedido = _pedido.copyWith(abonos: [..._pedido.abonos, abono]),
     );
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(content: Text('Abono de $_formatoMonto(abono.monto) registrado')),
+        SnackBar(
+          content: Text('Abono de $_formatoMonto(abono.monto) registrado'),
+        ),
       );
   }
 
@@ -207,13 +266,12 @@ class _PedidoProductoDetalleScreenState
     setState(() => _pedido = _pedido.copyWith(estado: nuevoEstado));
   }
 
-  void _guardar() {
+  Future<void> _guardar() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
     final nota = _notaController.text.trim();
-    Navigator.pop(
-      context,
+    await popRoute(
       _pedido.copyWith(
         cliente: _clienteController.text.trim(),
         telefono: _telefonoController.text.trim(),
@@ -242,6 +300,8 @@ class _PedidoProductoDetalleScreenState
         padding: const EdgeInsets.all(16),
         child: Form(
           key: _formKey,
+          canPop: popScopeCanPop,
+          onPopInvokedWithResult: onPopInvoked,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -265,6 +325,25 @@ class _PedidoProductoDetalleScreenState
                       Text(
                         _pedido.producto,
                         style: const TextStyle(color: AppColors.text),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.phone_outlined,
+                            size: 16,
+                            color: AppColors.text,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _pedido.telefono ?? 'Sin teléfono',
+                            style: TextStyle(
+                              color: _pedido.telefono == null
+                                  ? AppColors.text.withValues(alpha: 0.6)
+                                  : AppColors.text,
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Row(
@@ -312,7 +391,10 @@ class _PedidoProductoDetalleScreenState
                 controller: _productoController,
                 validator: _validarObligatorio,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: _decoration('Producto', Icons.shopping_bag_outlined),
+                decoration: _decoration(
+                  'Producto',
+                  Icons.shopping_bag_outlined,
+                ),
               ),
               const SizedBox(height: 16),
               TextFormField(
@@ -350,7 +432,10 @@ class _PedidoProductoDetalleScreenState
                 controller: _notaController,
                 textCapitalization: TextCapitalization.sentences,
                 maxLines: 3,
-                decoration: _decoration('Nota (opcional)', Icons.notes_outlined),
+                decoration: _decoration(
+                  'Nota (opcional)',
+                  Icons.notes_outlined,
+                ),
               ),
               const SizedBox(height: 24),
               FilledButton.icon(
@@ -366,9 +451,8 @@ class _PedidoProductoDetalleScreenState
               if (!_pedido.esCerrado) ...[
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
-                  onPressed: () => _confirmarCambioEstado(
-                    EstadoPedido.entregado,
-                  ),
+                  onPressed: () =>
+                      _confirmarCambioEstado(EstadoPedido.entregado),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.primary,
                     side: const BorderSide(color: AppColors.primary),
@@ -379,9 +463,8 @@ class _PedidoProductoDetalleScreenState
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
-                  onPressed: () => _confirmarCambioEstado(
-                    EstadoPedido.cancelado,
-                  ),
+                  onPressed: () =>
+                      _confirmarCambioEstado(EstadoPedido.cancelado),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.alert,
                     side: const BorderSide(color: AppColors.alert),

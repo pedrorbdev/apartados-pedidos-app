@@ -8,6 +8,7 @@ final mockPedidosProductos = <PedidoProducto>[
     producto: 'Zapatos de vestir',
     fechaSolicitada: DateTime(2026, 9, 25),
     usuarioCreador: 'María López',
+    telefono: '+52 55 1234 5678',
     estado: EstadoPedido.pendiente,
     costo: 2500,
     anticipo: 500,
@@ -31,6 +32,7 @@ final mockPedidosProductos = <PedidoProducto>[
     producto: 'Reloj de pulsera',
     fechaSolicitada: DateTime(2026, 9, 30),
     usuarioCreador: 'María López',
+    telefono: '+52 55 9876 5432',
     estado: EstadoPedido.pendiente,
     costo: 1800,
     anticipo: 400,
@@ -45,6 +47,7 @@ final mockPedidosProductos = <PedidoProducto>[
     producto: 'Vestido de noche',
     fechaSolicitada: DateTime(2026, 9, 12),
     usuarioCreador: 'Ana Gómez',
+    telefono: '+52 55 2233 4455',
     estado: EstadoPedido.entregado,
   ),
   PedidoProducto(
@@ -64,6 +67,7 @@ final mockPedidosProductos = <PedidoProducto>[
     producto: 'Lentes de sol',
     fechaSolicitada: DateTime(2026, 9, 20),
     usuarioCreador: 'María López',
+    telefono: '+52 55 3344 5566',
     estado: EstadoPedido.cancelado,
   ),
   PedidoProducto(
@@ -72,6 +76,7 @@ final mockPedidosProductos = <PedidoProducto>[
     producto: 'Corbata de seda',
     fechaSolicitada: DateTime(2026, 10, 12),
     usuarioCreador: 'Ana Gómez',
+    telefono: '+52 55 4455 6677',
     estado: EstadoPedido.pendiente,
     anticipo: 300,
     abonos: [
@@ -93,6 +98,7 @@ final mockPedidosProductos = <PedidoProducto>[
     producto: 'Gorra deportiva',
     fechaSolicitada: DateTime(2026, 9, 22),
     usuarioCreador: 'María López',
+    telefono: '+52 55 5566 7788',
     estado: EstadoPedido.retrasado,
     costo: 350,
     anticipo: 150,
@@ -104,6 +110,7 @@ final mockPedidosProductos = <PedidoProducto>[
     producto: 'Bufanda tejida',
     fechaSolicitada: DateTime(2026, 10, 20),
     usuarioCreador: 'Ana Gómez',
+    telefono: '+52 55 6677 8899',
     estado: EstadoPedido.pendiente,
   ),
 ];
