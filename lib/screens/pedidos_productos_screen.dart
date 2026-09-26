@@ -4,6 +4,7 @@ import '../data/mock_pedidos_productos.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
 import 'nuevo_pedido_producto_screen.dart';
+import 'pedido_producto_detalle_screen.dart';
 
 class PedidosProductosScreen extends StatefulWidget {
   const PedidosProductosScreen({super.key});
@@ -27,8 +28,27 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
       final coincideRango = _rango == null ||
           (!p.fechaSolicitada.isBefore(_rango!.start) &&
               !p.fechaSolicitada.isAfter(_rango!.end));
-      return coincideBusqueda && coincideEstado && coincideRango;
+      return !p.esCerrado &&
+          coincideBusqueda &&
+          coincideEstado &&
+          coincideRango;
     }).toList();
+  }
+
+  Future<void> _abrirDetalle(PedidoProducto pedido, int indice) async {
+    final resultado = await Navigator.push<PedidoProducto>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => PedidoProductoDetalleScreen(pedido: pedido),
+      ),
+    );
+    if (resultado == null || indice < 0) {
+      return;
+    }
+    if (!context.mounted) {
+      return;
+    }
+    setState(() => mockPedidosProductos[indice] = resultado);
   }
 
   Future<void> _seleccionarRango() async {
@@ -138,8 +158,14 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
                     itemCount: registros.length,
                     separatorBuilder: (context, index) =>
                         const SizedBox(height: 12),
-                    itemBuilder: (context, index) =>
-                        _PedidoCard(pedido: registros[index]),
+                    itemBuilder: (context, index) {
+                      final pedido = registros[index];
+                      final indice = mockPedidosProductos.indexOf(pedido);
+                      return _PedidoCard(
+                        pedido: pedido,
+                        onTap: (p) => _abrirDetalle(p, indice),
+                      );
+                    },
                   ),
           ),
         ],
@@ -189,56 +215,61 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
 }
 
 class _PedidoCard extends StatelessWidget {
-  const _PedidoCard({required this.pedido});
+  const _PedidoCard({required this.pedido, required this.onTap});
 
   final PedidoProducto pedido;
+  final ValueChanged<PedidoProducto> onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    pedido.cliente,
-                    style: const TextStyle(
-                      color: AppColors.text,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
+    return InkWell(
+      onTap: () => onTap(pedido),
+      borderRadius: BorderRadius.circular(12),
+      child: Card(
+        elevation: 0,
+        color: Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      pedido.cliente,
+                      style: const TextStyle(
+                        color: AppColors.text,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
                     ),
                   ),
-                ),
-                _EstadoBadge(estado: pedido.estado),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${pedido.producto} · ${_formatoFecha(pedido.fechaSolicitada)}',
-              style: const TextStyle(color: AppColors.text),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                const Icon(
-                  Icons.person_outline,
-                  size: 16,
-                  color: AppColors.text,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  'Registrado por: ${pedido.usuarioCreador}',
-                  style: const TextStyle(color: AppColors.text),
-                ),
-              ],
-            ),
-          ],
+                  _EstadoBadge(pedido: pedido),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${pedido.producto} · ${_formatoFecha(pedido.fechaSolicitada)}',
+                style: const TextStyle(color: AppColors.text),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.person_outline,
+                    size: 16,
+                    color: AppColors.text,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Registrado por: ${pedido.usuarioCreador}',
+                    style: const TextStyle(color: AppColors.text),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -246,12 +277,15 @@ class _PedidoCard extends StatelessWidget {
 }
 
 class _EstadoBadge extends StatelessWidget {
-  const _EstadoBadge({required this.estado});
+  const _EstadoBadge({required this.pedido});
 
-  final EstadoPedido estado;
+  final PedidoProducto pedido;
 
   @override
   Widget build(BuildContext context) {
+    final estado = pedido.esPendienteVencido
+        ? EstadoPedido.retrasado
+        : pedido.estado;
     final color = switch (estado) {
       EstadoPedido.pendiente => AppColors.secondary,
       EstadoPedido.retrasado => AppColors.alert,

@@ -25,6 +25,43 @@ class PedidoProducto {
     this.nota,
   });
 
+  PedidoProducto copyWith({
+    String? cliente,
+    String? telefono,
+    String? producto,
+    DateTime? fechaSolicitada,
+    EstadoPedido? estado,
+    double? costo,
+    double? anticipo,
+    String? nota,
+  }) {
+    return PedidoProducto(
+      id: id,
+      cliente: cliente ?? this.cliente,
+      producto: producto ?? this.producto,
+      fechaSolicitada: fechaSolicitada ?? this.fechaSolicitada,
+      usuarioCreador: usuarioCreador,
+      estado: estado ?? this.estado,
+      telefono: telefono ?? this.telefono,
+      costo: costo ?? this.costo,
+      anticipo: anticipo ?? this.anticipo,
+      nota: nota ?? this.nota,
+    );
+  }
+
+  bool get esCerrado =>
+      estado == EstadoPedido.entregado || estado == EstadoPedido.cancelado;
+
+  bool get esPendienteVencido {
+    if (estado != EstadoPedido.pendiente) return false;
+    final limite = DateTime(
+      fechaSolicitada.year,
+      fechaSolicitada.month,
+      fechaSolicitada.day,
+    );
+    return DateTime.now().isAfter(limite);
+  }
+
   double? get saldo {
     if (costo == null) return null;
     return costo! - (anticipo ?? 0);
