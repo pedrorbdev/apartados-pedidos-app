@@ -1,6 +1,6 @@
 # SPEC 06 — Detalle de Pedido de Producto (editar y cambiar estado)
 
-> **Status:** Borrador
+> **Status:** Aprobado
 > **Depends on:** SPEC 02 (Pedidos de Productos — listado), SPEC 05 (Nuevo Pedido de Producto)
 > **Date:** 2026-09-25
 > **Objective:** Al tocar una card del listado de Pedidos de Productos se abre el detalle del pedido con toda su información editable inline, y desde ahí se puede cambiar el estado a Entregado o Cancelado (transiciones terminales), con el cálculo de Retrasado aplicado en memoria.
@@ -127,12 +127,12 @@ El getter `saldo` **no se toca en este spec** (`costo − anticipo`); SPEC 07 le
 
 ## Risks
 
-| Riesgo                                        | Mitigación                                                                 |
-| --------------------------------------------- | -------------------------------------------------------------------------- |
-| `copyWith` con parámetros nullable no permite borrar un campo | El detalle normaliza `''` a `null` antes de llamar a `copyWith`.          |
-| El Retrasado calculado se pierde al salir sin guardar | Se acepta: es lógica de presentación; la automatización real llega con el backend. |
-| El índice usado para reemplazar el pedido queda desfasado | El índice se captura en el closure del `onTap` de la card concreta, no se busca por `id`. |
-| La card pierde su ripple/estilo al volverse clickeable | Se envuelve el `Card` en `InkWell` conservando elevación, color y paddings. |
+| Riesgo                                                        | Mitigación                                                                                |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `copyWith` con parámetros nullable no permite borrar un campo | El detalle normaliza `''` a `null` antes de llamar a `copyWith`.                          |
+| El Retrasado calculado se pierde al salir sin guardar         | Se acepta: es lógica de presentación; la automatización real llega con el backend.        |
+| El índice usado para reemplazar el pedido queda desfasado     | El índice se captura en el closure del `onTap` de la card concreta, no se busca por `id`. |
+| La card pierde su ripple/estilo al volverse clickeable        | Se envuelve el `Card` en `InkWell` conservando elevación, color y paddings.               |
 
 ## What is **not** in this spec
 
