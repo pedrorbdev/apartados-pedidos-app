@@ -14,8 +14,6 @@ Future<bool> confirmarSalidaSinGuardar(
     context,
     titulo: titulo,
     mensaje: mensaje,
-    detalle: 'Todo lo que edites en esta pantalla quedará sin guardar. '
-        'Vuelve atrás para conservar tus cambios.',
     textoCancelar: textoCancelar,
     textoConfirmar: textoConfirmar,
     icono: Icons.edit_note,

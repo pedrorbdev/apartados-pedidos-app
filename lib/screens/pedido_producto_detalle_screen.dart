@@ -190,28 +190,18 @@ class _PedidoProductoDetalleScreenState
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
-          content: Text(mensaje),
-          backgroundColor: AppColors.alert,
-        ),
+        SnackBar(content: Text(mensaje), backgroundColor: AppColors.alert),
       );
   }
 
   Future<void> _eliminarAbono(int indice) async {
     final abono = _pedido.abonos[indice];
-    final saldoAntes = _pedido.saldo;
-    final detalle = saldoAntes == null
-        ? 'El pedido no tiene costo definido, así que el saldo no cambia.'
-        : 'El saldo pendiente pasará de ${formatearMonto(saldoAntes)} a '
-              '${formatearMonto(saldoAntes + abono.monto)}. '
-              'Esta acción no se puede deshacer.';
     final confirmado = await confirmarAccion(
       context,
       titulo: '¿Eliminar este abono?',
       mensaje:
           'Se eliminará el abono de ${formatearMonto(abono.monto)} '
           'del ${formatearFecha(abono.fecha)}.',
-      detalle: detalle,
       textoConfirmar: 'Sí, eliminar',
       icono: Icons.delete_outline,
     );
@@ -268,14 +258,8 @@ class _PedidoProductoDetalleScreenState
       mensaje: esEntrega
           ? 'El pedido de ${_pedido.cliente} quedará como entregado.'
           : 'El pedido de ${_pedido.cliente} quedará como cancelado.',
-      detalle: esEntrega
-          ? 'Dejará de admitir abonos y no se puede volver a un estado '
-                'pendiente.'
-          : 'Dejará de admitir abonos, pero conserva todo su historial.',
       textoConfirmar: esEntrega ? 'Sí, entregado' : 'Sí, cancelar',
-      icono: esEntrega
-          ? Icons.check_circle_outline
-          : Icons.cancel_outlined,
+      icono: esEntrega ? Icons.check_circle_outline : Icons.cancel_outlined,
       color: esEntrega ? AppColors.primary : AppColors.alert,
     );
     if (!confirmado || !mounted) {

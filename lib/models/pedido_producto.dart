@@ -51,9 +51,7 @@ class PedidoProducto {
       estado: estado ?? this.estado,
       telefono: telefono == _sinCambio ? this.telefono : telefono as String?,
       costo: costo == _sinCambio ? this.costo : costo as double?,
-      anticipo: anticipo == _sinCambio
-          ? this.anticipo
-          : anticipo as double?,
+      anticipo: anticipo == _sinCambio ? this.anticipo : anticipo as double?,
       nota: nota == _sinCambio ? this.nota : nota as String?,
       abonos: abonos ?? this.abonos,
     );

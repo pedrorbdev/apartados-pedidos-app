@@ -89,10 +89,7 @@ class _AbonoPedidoScreenState extends State<AbonoPedidoScreen>
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
-          content: Text(mensaje),
-          backgroundColor: AppColors.alert,
-        ),
+        SnackBar(content: Text(mensaje), backgroundColor: AppColors.alert),
       );
   }
 
@@ -185,7 +182,9 @@ class _SaldoDisponibleCard extends StatelessWidget {
         child: Row(
           children: [
             Icon(
-              sinTope ? Icons.info_outline : Icons.account_balance_wallet_outlined,
+              sinTope
+                  ? Icons.info_outline
+                  : Icons.account_balance_wallet_outlined,
               color: color,
             ),
             const SizedBox(width: 12),

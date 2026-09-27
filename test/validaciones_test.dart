@@ -25,11 +25,7 @@ PedidoProducto pedidoConFecha(DateTime fecha) => PedidoProducto(
 );
 
 Future<void> _abrirNuevo(WidgetTester tester) async {
-  await tester.pumpWidget(
-    MaterialApp(
-      home: const NuevoPedidoProductoScreen(),
-    ),
-  );
+  await tester.pumpWidget(MaterialApp(home: const NuevoPedidoProductoScreen()));
   await tester.pumpAndSettle();
 }
 
@@ -74,10 +70,8 @@ void main() {
     });
 
     test('el tope de abono es 0 si el saldo ya es negativo', () {
-      final pedido = pedidoConFecha(DateTime(2026)).copyWith(
-        costo: 100.0,
-        anticipo: 150.0,
-      );
+      final pedido = pedidoConFecha(DateTime(2026))
+          .copyWith(costo: 100.0, anticipo: 150.0);
       expect(pedido.saldo, -50);
       expect(pedido.saldoNegativo, isTrue);
       expect(pedido.topeAbono, 0);
@@ -91,11 +85,8 @@ void main() {
     });
 
     test('copyWith limpia los campos opcionales vacíos', () {
-      final pedido = pedidoConFecha(DateTime(2026)).copyWith(
-        costo: 100.0,
-        nota: 'nota',
-        telefono: '555',
-      );
+      final pedido = pedidoConFecha(DateTime(2026))
+          .copyWith(costo: 100.0, nota: 'nota', telefono: '555');
       final limpio = pedido.copyWith(costo: null, nota: null, telefono: null);
       expect(limpio.costo, isNull);
       expect(limpio.nota, isNull);
@@ -235,10 +226,7 @@ void main() {
     });
 
     testWidgets('un pedido liquidado no admite más abonos', (tester) async {
-      await _abrirDetalle(
-        tester,
-        mockPedidosProductos.first,
-      );
+      await _abrirDetalle(tester, mockPedidosProductos.first);
       await tester.ensureVisible(find.text('Agregar abono'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Agregar abono'));
@@ -261,10 +249,8 @@ void main() {
     });
 
     testWidgets('explica el saldo a favor del cliente', (tester) async {
-      final sobrepagado = pedidoConFecha(DateTime(2026)).copyWith(
-        costo: 100.0,
-        anticipo: 250.0,
-      );
+      final sobrepagado = pedidoConFecha(DateTime(2026))
+          .copyWith(costo: 100.0, anticipo: 250.0);
       await _abrirDetalle(tester, sobrepagado);
 
       expect(find.text('Saldo a favor del cliente'), findsOneWidget);
@@ -278,10 +264,8 @@ void main() {
     testWidgets('confirma el pedido liquidado sin marcarlo en rojo', (
       tester,
     ) async {
-      final liquidado = pedidoConFecha(DateTime(2026)).copyWith(
-        costo: 100.0,
-        anticipo: 100.0,
-      );
+      final liquidado = pedidoConFecha(DateTime(2026))
+          .copyWith(costo: 100.0, anticipo: 100.0);
       await _abrirDetalle(tester, liquidado);
 
       expect(find.text('Estado de cuenta'), findsOneWidget);
@@ -437,7 +421,7 @@ void main() {
       abonos: [Abono(monto: 150, fecha: DateTime(2026, 3, 10))],
     );
 
-    testWidgets('eliminar abono anuncia el saldo resultante', (tester) async {
+    testWidgets('eliminar abono muestra el abono a eliminar', (tester) async {
       final pedido = pedidoConAbono();
       await _abrirDetalle(tester, pedido);
       await tester.ensureVisible(find.byTooltip('Eliminar abono'));
@@ -447,16 +431,7 @@ void main() {
 
       expect(find.text('¿Eliminar este abono?'), findsOneWidget);
       expect(
-        find.text(
-          'Se eliminará el abono de \$150.00 del 10/03/2026.',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.text(
-          'El saldo pendiente pasará de \$250.00 a \$400.00. '
-          'Esta acción no se puede deshacer.',
-        ),
+        find.text('Se eliminará el abono de \$150.00 del 10/03/2026.'),
         findsOneWidget,
       );
 
@@ -485,25 +460,7 @@ void main() {
       expect(find.text('\$150.00'), findsWidgets);
     });
 
-    testWidgets('eliminar abono avisa cuando el pedido no tiene costo', (
-      tester,
-    ) async {
-      final pedido = pedidoConAbono().copyWith(costo: null, anticipo: null);
-      await _abrirDetalle(tester, pedido);
-      await tester.ensureVisible(find.byTooltip('Eliminar abono'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Eliminar abono'));
-      await tester.pumpAndSettle();
-
-      expect(
-        find.text(
-          'El pedido no tiene costo definido, así que el saldo no cambia.',
-        ),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('marcar como entregado explica que ya admite abonos', (
+    testWidgets('marcar como entregado anuncia el estado final', (
       tester,
     ) async {
       await _abrirDetalle(tester, pedidoConAbono());
@@ -517,12 +474,6 @@ void main() {
         find.text('El pedido de Cliente de prueba quedará como entregado.'),
         findsOneWidget,
       );
-      expect(
-        find.text(
-          'Dejará de admitir abonos y no se puede volver a un estado pendiente.',
-        ),
-        findsOneWidget,
-      );
 
       await tester.tap(find.text('Sí, entregado'));
       await tester.pumpAndSettle();
@@ -531,9 +482,7 @@ void main() {
       expect(find.text('Entregado'), findsOneWidget);
     });
 
-    testWidgets('cancelar el pedido indica que conserva el historial', (
-      tester,
-    ) async {
+    testWidgets('cancelar el pedido anuncia el estado final', (tester) async {
       await _abrirDetalle(tester, pedidoConAbono());
       await tester.ensureVisible(find.text('Marcar como cancelado'));
       await tester.pumpAndSettle();
@@ -543,10 +492,6 @@ void main() {
       expect(find.text('¿Cancelar este pedido?'), findsOneWidget);
       expect(
         find.text('El pedido de Cliente de prueba quedará como cancelado.'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('Dejará de admitir abonos, pero conserva todo su historial.'),
         findsOneWidget,
       );
 

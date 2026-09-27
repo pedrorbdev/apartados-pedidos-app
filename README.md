@@ -27,7 +27,7 @@
 
 1. Pedidos de Productos
 
-- Gestión estándar de ventas donde los clientes solicitan artículos con una fecha de entrega fija.Campos requeridos: Cliente, teléfono, producto, fecha solicitada. Opcionales: costo, anticipo, nota (texto libre multilínea, hasta 3 líneas, para aclaraciones del pedido; se captura al crear el registro y no se muestra en el listado).Lógica de saldos: El sistema calcula automáticamente el saldo restante (Costo - Anticipo - Abonos). Si no hay costo definido, los abonos solo se acumulan.Flujo de estados:Pendiente (Estado inicial automático).Retrasado (Automático si la fecha actual supera la fecha solicitada).Entregado / Cancelado (Transición manual. Al activarse, el pedido desaparece del listado principal y pasa al historial).
+- Gestión estándar de ventas donde los clientes solicitan artículos con una fecha de entrega fija.Campos requeridos: Cliente, teléfono, producto, fecha solicitada. Opcionales: costo, anticipo, nota (texto libre multilínea, hasta 3 líneas, para aclaraciones del pedido; se captura al crear el registro y no se muestra en el listado).Lógica de saldos: El sistema calcula automáticamente el saldo restante (Costo - Anticipo - Abonos). Si no hay costo definido, los abonos solo se acumulan.El saldo nunca puede ser negativo: al registrar o editar un pedido, el costo no puede ser menor a lo ya pagado (anticipo + abonos) y el anticipo no puede superar el costo. Si el costo no está definido, no hay saldo ni tope, por lo que los abonos se acumulan libremente.Flujo de estados:Pendiente (Estado inicial automático).Retrasado (Automático si la fecha actual supera la fecha solicitada).Entregado / Cancelado (Transición manual. Al activarse, el pedido desaparece del listado principal y pasa al historial).
 
 2. Pedidos de Manualidades
 
@@ -56,3 +56,17 @@
 - Las pantallas deben ofrecer un guardado en un solo paso ("Guardar" o "Guardar cambios") que cierre la pantalla sin pedir confirmación, dejando el descarte únicamente para el abandono manual del formulario.
 
 - La lógica es compartida: un único componente (el diálogo de confirmación más un mixin) controla el bloqueo de salida en todas las pantallas, de modo que agregar un formulario nuevo no duplique la implementación.
+
+## Diálogos de Confirmación
+
+- Toda acción que el usuario no pueda deshacer (eliminar un abono, cambiar el estado de un pedido, descartar cambios) debe confirmar mediante un diálogo con el diseño aquí definido. Es la única pieza autorizada: no se construyen `AlertDialog` sueltos en las pantallas.
+
+- Estructura del diálogo, de arriba hacia abajo:
+  1. Encabezado con un icono dentro de un cuadro de fondo tintado, que identifica la naturaleza de la acción (basura para eliminar, check para confirmar una entrega, ícono de edición para descartar cambios) y el título.
+  2. Título redactado como pregunta, para que el usuario sepa exactamente qué va a decidir ("¿Eliminar este abono?", "¿Marcar como entregado?", "Descartar cambios").
+  3. Un único mensaje de texto plano que enuncia la acción y su consecuencia, incluyendo los datos concretos involucrados (monto, fecha, cliente). No se admite un panel, bloque ni destacado adicional de información: el mensaje es el único lugar donde se explica el efecto de la acción.
+  4. Acciones al pie: la opción segura a la izquierda (texto simple) y la acción confirmatoria a la derecha, en botón sólido con el color semántico correspondiente (Carmín #D62246 para lo destructivo, Teal Oscuro #0E7C7B para lo positivo).
+
+- El mensaje se escribe en segunda persona del plural y en presente, sin fórmulas vagas: se nombra el objeto de la acción ("Se eliminará el abono de $150.00 del 10/03/2026") en lugar de preguntar si se desea hacerlo.
+
+- El diálogo de descarte de cambios reutiliza el mismo componente, de modo que su diseño no se duplica.

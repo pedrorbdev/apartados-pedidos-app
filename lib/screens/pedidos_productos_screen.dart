@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../data/mock_pedidos_productos.dart';
 import '../models/pedido_producto.dart';
@@ -33,12 +33,14 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
   List<PedidoProducto> get _filtrados {
     final q = _query.trim().toLowerCase();
     return mockPedidosProductos.where((p) {
-      final coincideBusqueda = q.isEmpty ||
+      final coincideBusqueda =
+          q.isEmpty ||
           p.cliente.toLowerCase().contains(q) ||
           p.producto.toLowerCase().contains(q);
       final coincideEstado = _estado == null || p.estadoEfectivo == _estado;
       final fecha = DateUtils.dateOnly(p.fechaSolicitada);
-      final coincideRango = _rango == null ||
+      final coincideRango =
+          _rango == null ||
           (!fecha.isBefore(_rango!.start) && !fecha.isAfter(_rango!.end));
       return !p.esCerrado &&
           coincideBusqueda &&
@@ -157,11 +159,7 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
                     borderRadius: BorderRadius.circular(12),
                     child: const Padding(
                       padding: EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.close,
-                        size: 18,
-                        color: AppColors.text,
-                      ),
+                      child: Icon(Icons.close, size: 18, color: AppColors.text),
                     ),
                   ),
                 ],
