@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/mock_manualidades.dart';
 import '../models/manualidad.dart';
 import '../theme/app_colors.dart';
+import 'nuevo_pedido_manualidad_screen.dart';
 
 class ManualidadesScreen extends StatefulWidget {
   const ManualidadesScreen({super.key});
@@ -126,11 +127,23 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {
+        onPressed: () async {
+          final manualidad = await Navigator.push<Manualidad>(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const NuevoPedidoManualidadScreen(),
+            ),
+          );
+          if (manualidad == null || !context.mounted) {
+            return;
+          }
+          setState(() => mockManualidades.add(manualidad));
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(
-              const SnackBar(content: Text('Agregar registro: próximamente')),
+              SnackBar(
+                content: Text('Pedido registrado para ${manualidad.cliente}'),
+              ),
             );
         },
         backgroundColor: AppColors.secondary,

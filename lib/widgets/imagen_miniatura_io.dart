@@ -1,0 +1,49 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import '../theme/app_colors.dart';
+
+class ImagenMiniatura extends StatelessWidget {
+  const ImagenMiniatura({
+    super.key,
+    required this.ruta,
+    required this.alQuitar,
+  });
+
+  final String ruta;
+  final VoidCallback alQuitar;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.file(
+            File(ruta),
+            width: 72,
+            height: 72,
+            fit: BoxFit.cover,
+          ),
+        ),
+        Positioned(top: 0, right: 0, child: _botonQuitar()),
+      ],
+    );
+  }
+
+  Widget _botonQuitar() {
+    return IconButton(
+      onPressed: alQuitar,
+      tooltip: 'Quitar imagen',
+      icon: const Icon(Icons.close, size: 16, color: AppColors.alert),
+      style: IconButton.styleFrom(
+        backgroundColor: Colors.white,
+        fixedSize: const Size(24, 24),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    );
+  }
+}

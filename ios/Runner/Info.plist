@@ -26,6 +26,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Se usa la camara para tomar fotos de referencia del trabajo de manualidad.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Se accede a la galeria para elegir imagenes de referencia del trabajo de manualidad.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

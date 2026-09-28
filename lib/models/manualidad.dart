@@ -44,6 +44,10 @@ class Manualidad {
   final String creadoPor;
   final DateTime createdAt;
   final double? costo;
+  final String telefono;
+  final String especificaciones;
+  final bool pagado;
+  final List<String> imagenes;
 
   const Manualidad({
     required this.id,
@@ -54,5 +58,9 @@ class Manualidad {
     required this.creadoPor,
     required this.createdAt,
     this.costo,
+    this.telefono = '',
+    this.especificaciones = '',
+    this.pagado = false,
+    this.imagenes = const [],
   });
 }
