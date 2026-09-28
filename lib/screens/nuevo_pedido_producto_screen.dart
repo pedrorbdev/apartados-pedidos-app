@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../data/mock_pedidos_productos.dart';
+import '../data/usuario_demo.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
 import '../widgets/confirmar_salida.dart';
 import '../widgets/validacion_pedido.dart';
-
-const String usuarioDemo = 'Susy Torres';
 
 class NuevoPedidoProductoScreen extends StatefulWidget {
   const NuevoPedidoProductoScreen({super.key});
