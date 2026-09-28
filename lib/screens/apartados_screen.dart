@@ -31,7 +31,8 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
       final coincideEstado =
           _estadoSeleccionado == null || apartado.estado == _estadoSeleccionado;
 
-      final coincideFecha = _rangoFechas == null ||
+      final coincideFecha =
+          _rangoFechas == null ||
           (apartado.vencimiento.isAfter(
                 _rangoFechas!.start.subtract(const Duration(days: 1)),
               ) &&
@@ -111,8 +112,7 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
                       selected: _estadoSeleccionado == estado,
                       onSelected: (selected) {
                         setState(() {
-                          _estadoSeleccionado =
-                              selected ? estado : null;
+                          _estadoSeleccionado = selected ? estado : null;
                         });
                       },
                     ),
@@ -148,11 +148,7 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
                     borderRadius: BorderRadius.circular(12),
                     child: const Padding(
                       padding: EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.close,
-                        size: 18,
-                        color: AppColors.text,
-                      ),
+                      child: Icon(Icons.close, size: 18, color: AppColors.text),
                     ),
                   ),
                 ],

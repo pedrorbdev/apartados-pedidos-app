@@ -22,7 +22,8 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
           _busqueda.isEmpty ||
           m.cliente.toLowerCase().contains(_busqueda.toLowerCase());
       final coincideEstado = _filtroEstado == null || m.estado == _filtroEstado;
-      final coincideRango = _rango == null ||
+      final coincideRango =
+          _rango == null ||
           (!m.fechaEntrega.isBefore(_rango!.start) &&
               !m.fechaEntrega.isAfter(_rango!.end));
       return coincideBusqueda && coincideEstado && coincideRango;
@@ -103,11 +104,7 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
                     borderRadius: BorderRadius.circular(12),
                     child: const Padding(
                       padding: EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.close,
-                        size: 18,
-                        color: AppColors.text,
-                      ),
+                      child: Icon(Icons.close, size: 18, color: AppColors.text),
                     ),
                   ),
                 ],
