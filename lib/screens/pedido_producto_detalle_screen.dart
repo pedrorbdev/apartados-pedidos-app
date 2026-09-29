@@ -575,7 +575,7 @@ class _ResumenFinancieroCard extends StatelessWidget {
                     ? formatearMonto(saldo.abs())
                     : formatearMonto(saldo),
                 destacado: true,
-                color: saldo <= 0 ? AppColors.alert : AppColors.primary,
+                color: saldo < 0 ? AppColors.alert : AppColors.primary,
               ),
             if (pedido.saldoNegativo) ...[
               const SizedBox(height: 8),

@@ -34,20 +34,36 @@ class _ManualidadDetalleScreenState extends State<ManualidadDetalleScreen>
   late DateTime _fechaInicial;
   late EstadoManualidad _estadoInicial;
   late final String _clienteInicial;
-  late final String _telefonoInicial;
+  late final String? _telefonoInicial;
   late final List<ProductoManualidad> _productosInicial;
   late final List<String> _imagenesInicial;
   late final List<Abono> _abonosInicial;
   late final bool _pagadoInicial;
+  late final double? _anticipoInicial;
   List<String> _imagenes = <String>[];
   bool _intentoGuardar = false;
   bool _camposModificados = false;
 
-  bool get _pagado => _manualidad.pagado;
+  bool get _pagado => _manualidad.pagado == true;
 
-  double? get _costoTotal => _manualidad.costo;
+  double? get _costoTotal => _manualidad.costoCalculado;
 
-  bool get _abonosBloqueados => _pagado || _manualidad.esCerrado;
+  // Con el saldo cubierto el tope es 0 y no hay nada más que cobrar; sin costo
+  // definido el tope es null y el trabajo sigue admitiendo abonos. El switch
+  // manual cae solo en este caso: con `pagado` encendido `topeAbono` es 0.
+  bool get _puedeAgregarAbono =>
+      !_manualidad.esCerrado && _manualidad.topeAbono != 0;
+
+  // Borrar el abono es justo lo que devuelve el trabajo a su estado anterior,
+  // así que el ícono sobrevive al saldo cubierto. Solo se oculta con el switch
+  // manual (un trabajo liquidado por fuera no se toca) o con un estado terminal.
+  bool get _puedeEliminarAbono => !_pagado && !_manualidad.esCerrado;
+
+  // El badge y los avisos leen de la copia en edición, no de _manualidad:
+  // corregir la fecha de entrega tiene que recalcular el Retrasado en la misma
+  // pantalla, sin esperar al guardado. El resto de la copia ya se va mutando
+  // con setState, así que solo faltaba la fecha.
+  Manualidad get _vista => _manualidad.copyWith(fechaEntrega: _fechaEntrega);
 
   bool get _faltaCostoPagado => _pagado && (_costoTotal ?? 0) <= 0;
 
@@ -75,14 +91,14 @@ class _ManualidadDetalleScreenState extends State<ManualidadDetalleScreen>
   bool get hayCambios =>
       _camposModificados ||
       _fechaEntrega != _fechaInicial ||
-      _manualidad.pagado != _pagadoInicial ||
+      (_manualidad.pagado ?? false) != _pagadoInicial ||
       _manualidad.estado != _estadoInicial ||
       _productosDistintos ||
       !listEquals(_imagenes, _imagenesInicial) ||
       !listEquals(_abonosInicial, _manualidad.abonos);
 
   bool get _productosDistintos {
-    final productos = _manualidad.productos;
+    final productos = _manualidad.productos ?? [];
     if (productos.length != _productosInicial.length) {
       return true;
     }
@@ -101,7 +117,7 @@ class _ManualidadDetalleScreenState extends State<ManualidadDetalleScreen>
   void _alEditarCampos() {
     final modificados =
         _clienteController.text != _clienteInicial ||
-        _telefonoController.text != _telefonoInicial;
+        _telefonoController.text != (_telefonoInicial ?? '');
     if (modificados != _camposModificados) {
       setState(() => _camposModificados = modificados);
     }
@@ -110,25 +126,26 @@ class _ManualidadDetalleScreenState extends State<ManualidadDetalleScreen>
   @override
   void initState() {
     super.initState();
-    // Un pendiente con la fecha vencida se muestra como Retrasado desde el
-    // inicio, igual que en el detalle de pedido.
-    _manualidad = widget.manualidad.esPendienteVencido
-        ? widget.manualidad.copyWith(estado: EstadoManualidad.retrasado)
-        : widget.manualidad;
+    // Retrasado es un estado derivado: se muestra vía estadoEfectivo y nunca
+    // se persiste, igual que en el detalle de pedido.
+    _manualidad = widget.manualidad;
     _fechaEntrega = _manualidad.fechaEntrega;
     _clienteController = TextEditingController(text: _manualidad.cliente);
-    _telefonoController = TextEditingController(text: _manualidad.telefono);
+    _telefonoController = TextEditingController(
+      text: _manualidad.telefono ?? '',
+    );
     _fechaController = TextEditingController(
       text: formatearFecha(_fechaEntrega),
     );
     _fechaInicial = _fechaEntrega;
     _estadoInicial = _manualidad.estado;
-    _pagadoInicial = _manualidad.pagado;
+    _pagadoInicial = _manualidad.pagado == true;
+    _anticipoInicial = _manualidad.anticipo;
     _clienteInicial = _clienteController.text;
-    _telefonoInicial = _telefonoController.text;
-    _productosInicial = _manualidad.productos;
+    _telefonoInicial = _manualidad.telefono;
+    _productosInicial = _manualidad.productos ?? [];
     _abonosInicial = _manualidad.abonos;
-    _imagenes = [..._manualidad.imagenes];
+    _imagenes = [...(_manualidad.imagenes ?? [])];
     _imagenesInicial = [..._imagenes];
     _clienteController.addListener(_alEditarCampos);
     _telefonoController.addListener(_alEditarCampos);
@@ -162,7 +179,12 @@ class _ManualidadDetalleScreenState extends State<ManualidadDetalleScreen>
   }
 
   void _alternarPagado(bool valor) {
-    setState(() => _manualidad = _manualidad.copyWith(pagado: valor));
+    setState(
+      () => _manualidad = _manualidad.copyWith(
+        pagado: valor,
+        anticipo: valor ? null : _anticipoInicial,
+      ),
+    );
   }
 
   Future<void> _agregarProducto() async {
@@ -172,19 +194,21 @@ class _ManualidadDetalleScreenState extends State<ManualidadDetalleScreen>
     }
     setState(
       () => _manualidad = _manualidad.copyWith(
-        productos: [..._manualidad.productos, producto],
+        productos: List<ProductoManualidad>.from(_manualidad.productos ?? [])
+          ..add(producto),
       ),
     );
   }
 
   Future<void> _editarProducto(int indice) async {
     final producto = await _abrirProducto(
-      editar: _manualidad.productos[indice],
+      editar: _manualidad.productos?[indice],
     );
     if (producto == null || !mounted) {
       return;
     }
-    final productos = [..._manualidad.productos]..[indice] = producto;
+    final productos = List<ProductoManualidad>.from(_manualidad.productos ?? [])
+      ..[indice] = producto;
     setState(() => _manualidad = _manualidad.copyWith(productos: productos));
   }
 
@@ -201,14 +225,15 @@ class _ManualidadDetalleScreenState extends State<ManualidadDetalleScreen>
   }
 
   void _quitarProducto(int indice) {
-    final productos = [..._manualidad.productos]..removeAt(indice);
+    final productos = List<ProductoManualidad>.from(_manualidad.productos ?? [])
+      ..removeAt(indice);
     setState(() => _manualidad = _manualidad.copyWith(productos: productos));
   }
 
   bool _validarFormulario() {
     final valido = _formKey.currentState?.validate() ?? false;
     final costoNegativo = _detalleCostoNegativo;
-    final hayProductos = _manualidad.productos.isNotEmpty;
+    final hayProductos = (_manualidad.productos ?? []).isNotEmpty;
     final costosOk = !_faltaCostoPagado && costoNegativo == null;
     if (valido && hayProductos && costosOk) {
       return true;
@@ -282,15 +307,26 @@ class _ManualidadDetalleScreenState extends State<ManualidadDetalleScreen>
       );
       return;
     }
+    final estadoAntes = _manualidad.estadoEfectivo;
     setState(
       () => _manualidad = _manualidad.copyWith(
-        abonos: [..._manualidad.abonos, abono],
+        abonos: List<Abono>.from(_manualidad.abonos)..add(abono),
       ),
     );
-    _mostrarAvisoExito('Abono de ${formatearMonto(abono.monto)} registrado');
+    final monto = formatearMonto(abono.monto);
+    final sePago =
+        estadoAntes != EstadoManualidad.pagado &&
+        _manualidad.estadoEfectivo == EstadoManualidad.pagado;
+    _mostrarAvisoExito(
+      sePago
+          ? 'Abono de $monto registrado. El trabajo quedó pagado por completo.'
+          : 'Abono de $monto registrado',
+      color: sePago ? AppColors.primary : null,
+    );
   }
 
   Future<void> _eliminarAbono(int indice) async {
+    if (indice >= _manualidad.abonos.length) return;
     final abono = _manualidad.abonos[indice];
     final confirmado = await confirmarAccion(
       context,
@@ -304,15 +340,15 @@ class _ManualidadDetalleScreenState extends State<ManualidadDetalleScreen>
     if (!confirmado || !mounted) {
       return;
     }
-    final abonos = [..._manualidad.abonos]..removeAt(indice);
+    final abonos = List<Abono>.from(_manualidad.abonos)..removeAt(indice);
     setState(() => _manualidad = _manualidad.copyWith(abonos: abonos));
     _mostrarAvisoExito('Abono de ${formatearMonto(abono.monto)} eliminado');
   }
 
-  void _mostrarAvisoExito(String mensaje) {
+  void _mostrarAvisoExito(String mensaje, {Color? color}) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(mensaje)));
+      ..showSnackBar(SnackBar(content: Text(mensaje), backgroundColor: color));
   }
 
   Future<void> _confirmarCambioEstado(EstadoManualidad nuevoEstado) async {
@@ -352,11 +388,10 @@ class _ManualidadDetalleScreenState extends State<ManualidadDetalleScreen>
       _manualidad.copyWith(
         cliente: _clienteController.text.trim(),
         telefono: _telefonoController.text.trim(),
-        producto: Manualidad.resumenProductos(_manualidad.productos),
+        producto: Manualidad.resumenProductos(_manualidad.productos ?? []),
         fechaEntrega: _fechaEntrega,
-        anticipo: _pagado ? null : _manualidad.anticipo,
         imagenes: List.unmodifiable(_imagenes),
-        productos: List.unmodifiable(_manualidad.productos),
+        productos: List.unmodifiable(_manualidad.productos ?? []),
         abonos: List.unmodifiable(_manualidad.abonos),
       ),
     );
@@ -370,7 +405,7 @@ class _ManualidadDetalleScreenState extends State<ManualidadDetalleScreen>
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
-            child: Center(child: _EstadoBadge(estado: _manualidad.estado)),
+            child: Center(child: _EstadoBadge(estado: _vista.estadoEfectivo)),
           ),
         ],
       ),
@@ -384,14 +419,14 @@ class _ManualidadDetalleScreenState extends State<ManualidadDetalleScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _CabeceraCard(manualidad: _manualidad),
+              _CabeceraCard(manualidad: _vista),
               const SizedBox(height: 16),
-              _ResumenFinancieroCard(manualidad: _manualidad),
+              _ResumenFinancieroCard(manualidad: _vista),
               const SizedBox(height: 16),
               _AbonosCard(
                 manualidad: _manualidad,
-                onAgregar: _abonosBloqueados ? null : _agregarAbono,
-                onEliminar: _abonosBloqueados ? null : _eliminarAbono,
+                onAgregar: _puedeAgregarAbono ? _agregarAbono : null,
+                onEliminar: _puedeEliminarAbono ? _eliminarAbono : null,
               ),
               const SizedBox(height: 16),
               TextFormField(
@@ -495,7 +530,7 @@ class _ManualidadDetalleScreenState extends State<ManualidadDetalleScreen>
   }
 
   Widget _bloqueProductos() {
-    final productos = _manualidad.productos;
+    final productos = _manualidad.productos ?? [];
     return Padding(
       key: _productosKey,
       padding: const EdgeInsets.only(top: 16),
@@ -698,7 +733,8 @@ class _CabeceraCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sinTelefono = manualidad.telefono.trim().isEmpty;
+    final telefono = manualidad.telefono ?? '';
+    final sinTelefono = telefono.trim().isEmpty;
     return Card(
       elevation: 0,
       color: Colors.white,
@@ -717,7 +753,7 @@ class _CabeceraCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              Manualidad.resumenProductos(manualidad.productos),
+              Manualidad.resumenProductos(manualidad.productos ?? []),
               style: const TextStyle(color: AppColors.text),
             ),
             const SizedBox(height: 8),
@@ -730,7 +766,7 @@ class _CabeceraCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  sinTelefono ? 'Sin teléfono' : manualidad.telefono,
+                  sinTelefono ? 'Sin teléfono' : telefono,
                   style: TextStyle(
                     color: sinTelefono
                         ? AppColors.text.withValues(alpha: 0.6)
@@ -768,7 +804,7 @@ class _ResumenFinancieroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final costo = manualidad.costo;
+    final costo = manualidad.costoCalculado;
     final saldo = manualidad.saldo;
     final etiquetaSaldo = switch (saldo) {
       null => null,
@@ -786,7 +822,7 @@ class _ResumenFinancieroCard extends StatelessWidget {
         ),
       );
     }
-    if (saldo == 0 && costo != null) {
+    if (saldo == 0 && costo != null && !(manualidad.pagado ?? false)) {
       avisos.add(
         const _Aviso(
           texto: 'El trabajo está pagado por completo.',
@@ -802,7 +838,7 @@ class _ResumenFinancieroCard extends StatelessWidget {
         ),
       );
     }
-    if (manualidad.pagado) {
+    if (manualidad.pagado ?? false) {
       avisos.add(
         const _Aviso(
           texto: 'Marcaste este trabajo como pagado.',
@@ -854,7 +890,7 @@ class _ResumenFinancieroCard extends StatelessWidget {
                 etiqueta: etiquetaSaldo!,
                 valor: formatearMonto(saldo.abs()),
                 destacado: true,
-                color: saldo <= 0 ? AppColors.alert : AppColors.primary,
+                color: saldo < 0 ? AppColors.alert : AppColors.primary,
               ),
             for (final aviso in avisos) ...[
               const SizedBox(height: 8),

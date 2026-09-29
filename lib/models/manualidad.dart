@@ -4,7 +4,14 @@ import '../theme/app_colors.dart';
 import 'abono.dart';
 import 'producto_manualidad.dart';
 
-enum EstadoManualidad { pendiente, completado, entregado, retrasado, cancelado }
+enum EstadoManualidad {
+  pendiente,
+  completado,
+  pagado,
+  retrasado,
+  entregado,
+  cancelado,
+}
 
 const Object _sinCambio = Object();
 
@@ -15,6 +22,8 @@ extension EstadoManualidadLabel on EstadoManualidad {
         return 'Pendiente';
       case EstadoManualidad.completado:
         return 'Completado';
+      case EstadoManualidad.pagado:
+        return 'Pagado';
       case EstadoManualidad.entregado:
         return 'Entregado';
       case EstadoManualidad.retrasado:
@@ -30,6 +39,7 @@ extension EstadoManualidadLabel on EstadoManualidad {
         return AppColors.secondary;
       case EstadoManualidad.completado:
         return AppColors.primary;
+      case EstadoManualidad.pagado:
       case EstadoManualidad.entregado:
         return AppColors.text;
       case EstadoManualidad.retrasado:
@@ -42,33 +52,31 @@ extension EstadoManualidadLabel on EstadoManualidad {
 class Manualidad {
   final String id;
   final String cliente;
+  final String? telefono;
   final String producto;
   final DateTime fechaEntrega;
   final EstadoManualidad estado;
   final String creadoPor;
   final DateTime createdAt;
   final double? anticipo;
-  final String telefono;
-  final String especificaciones;
-  final bool pagado;
-  final List<String> imagenes;
-  final List<ProductoManualidad> productos;
+  final bool? pagado;
+  final List<String>? imagenes;
+  final List<ProductoManualidad>? productos;
   final List<Abono> abonos;
 
   const Manualidad({
     required this.id,
     required this.cliente,
+    this.telefono,
     required this.producto,
     required this.fechaEntrega,
     required this.estado,
     required this.creadoPor,
     required this.createdAt,
     this.anticipo,
-    this.telefono = '',
-    this.especificaciones = '',
-    this.pagado = false,
-    this.imagenes = const [],
-    this.productos = const [],
+    this.pagado,
+    this.imagenes,
+    this.productos,
     this.abonos = const [],
   });
 
@@ -87,13 +95,12 @@ class Manualidad {
     return Manualidad(
       id: id,
       cliente: cliente ?? this.cliente,
+      telefono: telefono ?? this.telefono,
       producto: producto ?? this.producto,
       fechaEntrega: fechaEntrega ?? this.fechaEntrega,
       estado: estado ?? this.estado,
       creadoPor: creadoPor,
       createdAt: createdAt,
-      telefono: telefono ?? this.telefono,
-      especificaciones: especificaciones,
       anticipo: anticipo == _sinCambio ? this.anticipo : anticipo as double?,
       pagado: pagado ?? this.pagado,
       imagenes: imagenes ?? this.imagenes,
@@ -103,21 +110,22 @@ class Manualidad {
   }
 
   // El costo ya no se guarda: se deriva de los productos.
-  double? get costo => totalProductos(productos);
+  double? get costoCalculado => totalProductos(productos);
 
   static double redondearMonto(double monto) =>
       (monto * 100).roundToDouble() / 100;
 
-  static double? totalProductos(List<ProductoManualidad> productos) {
-    if (productos.every((producto) => producto.costo == null)) {
+  static double? totalProductos(List<ProductoManualidad>? productos) {
+    if (productos == null ||
+        productos.every((producto) => producto.costo == null)) {
       return null;
     }
     final suma = productos.fold<double>(0, (acc, p) => acc + (p.costo ?? 0));
     return (suma * 100).roundToDouble() / 100;
   }
 
-  static String resumenProductos(List<ProductoManualidad> productos) {
-    if (productos.isEmpty) {
+  static String resumenProductos(List<ProductoManualidad>? productos) {
+    if (productos == null || productos.isEmpty) {
       return '';
     }
     if (productos.length == 1) {
@@ -133,9 +141,14 @@ class Manualidad {
 
   // null cuando ningún producto define costo: no hay saldo ni tope.
   double? get saldo {
-    final costoTotal = costo;
+    final costoTotal = costoCalculado;
     if (costoTotal == null) {
       return null;
+    }
+    // Un trabajo marcado como pagado está liquidado por fuera del registro:
+    // el anticipo no aplica y no queda nada por cobrar.
+    if (pagado ?? false) {
+      return 0;
     }
     return redondearMonto(costoTotal - totalPagado);
   }
@@ -143,7 +156,7 @@ class Manualidad {
   // 0 cuando el trabajo está pagado o el saldo ya está cubierto;
   // null cuando no hay costo definido, en cuyo caso no hay tope.
   double? get topeAbono {
-    if (pagado) {
+    if (pagado ?? false) {
       return 0;
     }
     final saldoActual = saldo;
@@ -171,6 +184,23 @@ class Manualidad {
     return DateTime.now().isAfter(limite);
   }
 
-  EstadoManualidad get estadoEfectivo =>
-      esPendienteVencido ? EstadoManualidad.retrasado : estado;
+  // El estado Pagado nunca se guarda en el campo `estado`: se deriva del saldo
+  // para que volver atrás sea automático (borrar un abono, subir el costo de un
+  // producto o destapar la fecha de entrega devuelven el trabajo a su estado)
+  // y para que no pueda quedar pegado en el registro. El switch manual de
+  // `pagado` también cuenta: al estar encendido `saldo` ya devuelve 0.
+  bool get estaPagado {
+    final saldoActual = saldo;
+    return !esCerrado && saldoActual != null && saldoActual <= 0;
+  }
+
+  // Cerrado > Completado > Pagado > Retrasado > estado.
+  // Completado le gana a Pagado por la misma razón que le gana a Retrasado: si
+  // la producción terminó, que el dinero ya haya entrado o no deja de importar.
+  EstadoManualidad get estadoEfectivo {
+    if (esCerrado) return estado;
+    if (estado == EstadoManualidad.completado) return estado;
+    if (estaPagado) return EstadoManualidad.pagado;
+    return esPendienteVencido ? EstadoManualidad.retrasado : estado;
+  }
 }

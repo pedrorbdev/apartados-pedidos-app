@@ -333,6 +333,12 @@ double _posicion(WidgetTester tester, Finder finder) =>
 double _separacion(WidgetTester tester, Finder arriba, Finder abajo) =>
     _posicion(tester, abajo) - _posicion(tester, arriba);
 
+/// El badge de estado del detalle. El switch manual del manualidad también se
+/// titula "Pagado", así que hay que buscarlo dentro del AppBar para no revolverlo
+/// con el control.
+Finder _badge(WidgetTester tester, String label) =>
+    find.descendant(of: find.byType(AppBar), matching: find.text(label));
+
 void main() {
   group('modelo', () {
     test('el saldo se redondea y no queda negativo por residuos', () {
@@ -468,8 +474,8 @@ void main() {
         ],
       );
 
-      expect(manualidad.costo, 450);
-      expect(manualidad.copyWith(productos: const []).costo, isNull);
+      expect(manualidad.costoCalculado, 450);
+      expect(manualidad.copyWith(productos: const []).costoCalculado, isNull);
     });
 
     test('el saldo de la manualidad descuenta anticipo y abonos', () {
@@ -496,6 +502,140 @@ void main() {
           .copyWith(productos: const [ProductoManualidad(nombre: 'Vaso')]);
       expect(sinCosto.saldo, isNull);
       expect(sinCosto.topeAbono, isNull);
+    });
+
+    test('el saldo de un trabajo pagado es cero aunque no registre dinero', () {
+      final pagada = manualidadConFecha(DateTime(2026)).copyWith(
+        productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
+        pagado: true,
+      );
+
+      expect(pagada.totalPagado, 0);
+      expect(pagada.saldo, 0);
+
+      final sinCosto = pagada.copyWith(
+        productos: const [ProductoManualidad(nombre: 'Vaso')],
+      );
+      expect(sinCosto.saldo, isNull);
+    });
+
+    test('un pendiente vencido se resuelve a Retrasado sin guardarse', () {
+      final vencido = manualidadConFecha(
+        DateTime.now().subtract(const Duration(days: 2)),
+      );
+
+      expect(vencido.estado, EstadoManualidad.pendiente);
+      expect(vencido.esPendienteVencido, isTrue);
+      expect(vencido.estadoEfectivo, EstadoManualidad.retrasado);
+    });
+
+    test('un trabajo completado no se vuelve Retrasado por su fecha', () {
+      final completado = manualidadConFecha(
+        DateTime.now().subtract(const Duration(days: 2)),
+      ).copyWith(estado: EstadoManualidad.completado);
+
+      expect(completado.esPendienteVencido, isFalse);
+      expect(completado.estadoEfectivo, EstadoManualidad.completado);
+    });
+
+    test('el saldo cubierto deja el trabajo en estado pagado', () {
+      final manualidad = manualidadConFecha(DateTime(2027, 12, 1)).copyWith(
+        productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
+        anticipo: 150.0,
+        abonos: [Abono(fecha: DateTime(2026, 8, 5), monto: 300)],
+      );
+
+      expect(manualidad.saldo, 0);
+      expect(manualidad.estaPagado, isTrue);
+      expect(manualidad.estadoEfectivo, EstadoManualidad.pagado);
+      expect(
+        manualidad.estado,
+        EstadoManualidad.pendiente,
+        reason: 'el pagado es derivado, no se guarda en el registro',
+      );
+    });
+
+    test('un saldo a favor del cliente también cuenta como pagado', () {
+      final manualidad = manualidadConFecha(DateTime(2027, 12, 1)).copyWith(
+        productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
+        anticipo: 500.0,
+      );
+
+      expect(manualidad.estaPagado, isTrue);
+      expect(manualidad.estadoEfectivo, EstadoManualidad.pagado);
+    });
+
+    test('el pagado le gana al retraso por fecha', () {
+      final manualidad = manualidadConFecha(DateTime(2014, 6, 1)).copyWith(
+        productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
+        anticipo: 450.0,
+      );
+
+      expect(manualidad.esPendienteVencido, isTrue);
+      expect(manualidad.estadoEfectivo, EstadoManualidad.pagado);
+    });
+
+    test('entregado y cancelado ganan sobre el pagado', () {
+      final liquidado = manualidadConFecha(DateTime(2027, 12, 1)).copyWith(
+        productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
+        anticipo: 450.0,
+      );
+
+      expect(liquidado.estaPagado, isTrue);
+      expect(
+        liquidado.copyWith(estado: EstadoManualidad.entregado).estadoEfectivo,
+        EstadoManualidad.entregado,
+      );
+      expect(
+        liquidado.copyWith(estado: EstadoManualidad.cancelado).estadoEfectivo,
+        EstadoManualidad.cancelado,
+      );
+    });
+
+    test('completado gana sobre el pagado', () {
+      // Igual que con el retraso, si la producción terminó el dinero deja de
+      // decidir el estado: el badge solo tiene un lugar para una cosa.
+      final completado = manualidadConFecha(DateTime(2027, 12, 1)).copyWith(
+        productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
+        anticipo: 450.0,
+        estado: EstadoManualidad.completado,
+      );
+
+      expect(completado.estaPagado, isTrue);
+      expect(completado.estadoEfectivo, EstadoManualidad.completado);
+    });
+
+    test('un trabajo sin costo definido nunca queda pagado', () {
+      final manualidad = manualidadConFecha(DateTime(2027, 12, 1)).copyWith(
+        productos: const [ProductoManualidad(nombre: 'Vaso')],
+        anticipo: 50.0,
+      );
+
+      expect(manualidad.estaPagado, isFalse);
+      expect(manualidad.estadoEfectivo, EstadoManualidad.pendiente);
+    });
+
+    test('el switch manual de pagado también produce el estado Pagado', () {
+      final pagada = manualidadConFecha(DateTime(2027, 12, 1)).copyWith(
+        productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
+        pagado: true,
+      );
+
+      expect(pagada.estaPagado, isTrue);
+      expect(pagada.estadoEfectivo, EstadoManualidad.pagado);
+    });
+
+    test('un trabajo pagado nunca queda con saldo pendiente', () {
+      final pagada = manualidadConFecha(DateTime(2026)).copyWith(
+        productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
+        anticipo: 150.0,
+        abonos: [Abono(fecha: DateTime(2026), monto: 100)],
+        pagado: true,
+      );
+
+      // El anticipo no aplica cuando el trabajo va pagado, así que el saldo
+      // pendiente del modelo no puede cuelgar de los abonos.
+      expect(pagada.saldo, 0);
     });
 
     test('el total del apartado se deriva de los productos', () {
@@ -922,7 +1062,7 @@ void main() {
       });
 
       expect(resultado?.pagado, isTrue);
-      expect(resultado?.costo, 500);
+      expect(resultado?.costoCalculado, 500);
     });
 
     testWidgets('un trabajo pagado sin costo no se guarda', (tester) async {
@@ -959,14 +1099,13 @@ void main() {
         await tester.pumpAndSettle();
       });
 
-      expect(resultado?.costo, 500);
+      expect(resultado?.costoCalculado, 500);
       expect(resultado?.anticipo, 200);
       expect(resultado?.pagado, isFalse);
-      expect(resultado?.especificaciones, isEmpty);
       expect(resultado?.productos, hasLength(1));
-      expect(resultado?.productos.first.nombre, 'Vaso');
-      expect(resultado?.productos.first.costo, 500);
-      expect(resultado?.productos.first.nota, 'Plata 925');
+      expect(resultado?.productos?.first.nombre, 'Vaso');
+      expect(resultado?.productos?.first.costo, 500);
+      expect(resultado?.productos?.first.nota, 'Plata 925');
       expect(resultado?.producto, 'Vaso');
     });
 
@@ -979,7 +1118,7 @@ void main() {
         await _tappingAgregarProducto(tester, nombre: 'Llavero');
       });
 
-      expect(resultado?.costo, 700);
+      expect(resultado?.costoCalculado, 700);
       expect(resultado?.productos, hasLength(3));
       expect(resultado?.producto, 'Vaso y 2 más');
     });
@@ -997,7 +1136,7 @@ void main() {
         await tester.pumpAndSettle();
       });
 
-      expect(resultado?.costo, 500);
+      expect(resultado?.costoCalculado, 500);
       expect(resultado?.pagado, isTrue);
       expect(resultado?.anticipo, isNull);
     });
@@ -1933,7 +2072,11 @@ void main() {
         moreOrLessEquals(clienteAntes),
       );
       expect(
-        _separacion(tester, campo('Costo (opcional)'), find.byType(FilledButton)),
+        _separacion(
+          tester,
+          campo('Costo (opcional)'),
+          find.byType(FilledButton),
+        ),
         moreOrLessEquals(botonAntes),
       );
     });
@@ -2017,12 +2160,130 @@ void main() {
       expect(find.text('El trabajo está pagado por completo.'), findsOneWidget);
     });
 
+    testWidgets('el abono que completa el saldo deja el trabajo pagado', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(tester, conSaldo());
+      expect(_badge(tester, 'Pendiente'), findsOneWidget);
+
+      await _tappingGuardar(tester, 'Agregar abono');
+      await tester.enterText(campo('Monto'), '300');
+      await tester.pumpAndSettle();
+      await _tappingGuardar(tester, 'Guardar');
+
+      expect(
+        find.text(
+          'Abono de \$300.00 registrado. El trabajo quedó pagado por completo.',
+        ),
+        findsOneWidget,
+      );
+      expect(_badge(tester, 'Pagado'), findsOneWidget);
+      expect(find.text('Estado de cuenta'), findsOneWidget);
+      expect(find.text('Saldo pendiente'), findsNothing);
+      expect(find.text('Agregar abono'), findsNothing);
+      // Borrar ese abono es lo único que devuelve el trabajo a su estado, así
+      // que el ícono sobrevive al saldo cubierto.
+      expect(find.byTooltip('Eliminar abono'), findsOneWidget);
+    });
+
+    testWidgets('eliminar el abono que completó el pago devuelve el saldo', (
+      tester,
+    ) async {
+      final liquidado = conSaldo().copyWith(
+        abonos: [Abono(fecha: DateTime(2026, 8, 5), monto: 300)],
+      );
+      await _abrirDetalleManualidad(tester, liquidado);
+
+      expect(_badge(tester, 'Pagado'), findsOneWidget);
+      expect(find.text('Agregar abono'), findsNothing);
+
+      await tester.ensureVisible(find.byTooltip('Eliminar abono'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Eliminar abono'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sí, eliminar'));
+      await tester.pumpAndSettle();
+
+      expect(_badge(tester, 'Pendiente'), findsOneWidget);
+      expect(find.text('Saldo pendiente'), findsOneWidget);
+      expect(find.text('Agregar abono'), findsOneWidget);
+    });
+
     testWidgets('distingue un trabajo marcado como pagado', (tester) async {
       await _abrirDetalleManualidad(tester, conSaldo().copyWith(pagado: true));
 
       expect(find.text('Marcaste este trabajo como pagado.'), findsOneWidget);
       expect(find.text('Agregar abono'), findsNothing);
       expect(find.byTooltip('Eliminar abono'), findsNothing);
+    });
+
+    testWidgets('un trabajo marcado como pagado no arrastra saldo pendiente', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(
+        tester,
+        conSaldo().copyWith(
+          pagado: true,
+          anticipo: 150.0,
+          abonos: [Abono(fecha: DateTime(2026, 8, 5), monto: 100)],
+        ),
+      );
+
+      expect(find.text('Saldo pendiente'), findsNothing);
+      expect(find.text('Estado de cuenta'), findsOneWidget);
+      expect(find.text('Marcaste este trabajo como pagado.'), findsOneWidget);
+      // El aviso de "pagado por completo" es para cuando el saldo lo cubrió el
+      // dinero; acá el trabajo se liquidó con el switch.
+      expect(find.text('El trabajo está pagado por completo.'), findsNothing);
+    });
+
+    testWidgets('encender Pagado retira el anticipo y apagado lo restituye', (
+      tester,
+    ) async {
+      final salida = await _abrirDetalleManualidad(
+        tester,
+        conSaldo().copyWith(anticipo: 150.0),
+      );
+
+      expect(find.text('Anticipo'), findsOneWidget);
+      expect(find.text('\$150.00'), findsOneWidget);
+
+      await tester.ensureVisible(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sin anticipo'), findsOneWidget);
+      expect(find.text('\$150.00'), findsNothing);
+
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Anticipo'), findsOneWidget);
+      expect(find.text('\$150.00'), findsOneWidget);
+
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(salida()?.anticipo, 150.0);
+    });
+
+    testWidgets('guardar con Pagado encendido entrega el anticipo como nulo', (
+      tester,
+    ) async {
+      final salida = await _abrirDetalleManualidad(
+        tester,
+        conSaldo().copyWith(anticipo: 150.0),
+      );
+
+      await tester.ensureVisible(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(salida()?.pagado, isTrue);
+      expect(salida()?.anticipo, isNull);
     });
 
     testWidgets('un trabajo sin costo definido muestra el total abonado', (
@@ -2193,7 +2454,7 @@ void main() {
       );
     });
 
-    testWidgets('un trabajo vencido se muestra y se guarda como retrasado', (
+    testWidgets('un trabajo vencido se muestra como retrasado sin guardarlo', (
       tester,
     ) async {
       final salida = await _abrirDetalleManualidad(
@@ -2214,7 +2475,50 @@ void main() {
 
       await _tappingGuardar(tester, 'Guardar cambios');
 
-      expect(salida()?.estado, EstadoManualidad.retrasado);
+      expect(salida()?.estado, EstadoManualidad.pendiente);
+      expect(salida()?.estadoEfectivo, EstadoManualidad.retrasado);
+    });
+
+    testWidgets('ampliar la fecha de un trabajo vencido lo deja pendiente', (
+      tester,
+    ) async {
+      final vencido = DateTime.now().subtract(const Duration(days: 2));
+      final salida = await _abrirDetalleManualidad(
+        tester,
+        manualidadConFecha(vencido).copyWith(
+          telefono: '555',
+          productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
+        ),
+      );
+
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('Retrasado'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text(formatearFecha(vencido)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.chevron_right));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('Pendiente'),
+        ),
+        findsOneWidget,
+      );
+
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(salida()?.estado, EstadoManualidad.pendiente);
     });
 
     testWidgets('editar un producto recalcula el costo total al momento', (
@@ -2418,7 +2722,7 @@ void main() {
       expect(salida()?.estado, EstadoManualidad.completado);
       expect(salida()?.anticipo, 150);
       expect(salida()?.producto, 'Maceta y 1 más');
-      expect(salida()?.costo, 750);
+      expect(salida()?.costoCalculado, 750);
     });
 
     testWidgets('bajar el costo por debajo de lo pagado no deja guardar', (
@@ -2489,7 +2793,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(Card), findsNWidgets(7));
-      expect(find.byType(FilterChip), findsNWidgets(6));
+      expect(find.byType(FilterChip), findsNWidgets(7));
       for (final cliente in const [
         'Ana Torres',
         'Carlos Mendoza',
@@ -3200,6 +3504,158 @@ void main() {
       expect(find.text('Carlos Ramírez'), findsOneWidget);
       expect(find.text('Ricardo Salas'), findsOneWidget);
       expect(find.text('Laura Gómez'), findsNothing);
+    });
+  });
+
+  group('lista de manualidades', () {
+    tearDown(
+      () => mockManualidades.removeWhere((m) => m.id.startsWith('tmp-')),
+    );
+
+    Future<void> abrirLista(WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: ManualidadesScreen()));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tappingChip(WidgetTester tester, String estado) async {
+      final chip = find.widgetWithText(FilterChip, estado);
+      await tester.ensureVisible(chip);
+      await tester.pumpAndSettle();
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('el chip Retrasado incluye los trabajos vencidos', (
+      tester,
+    ) async {
+      mockManualidades.insert(
+        0,
+        manualidadConFecha(DateTime(2014, 6, 1))
+            .copyWith(cliente: 'Cliente de prueba'),
+      );
+      await abrirLista(tester);
+
+      await tappingChip(tester, 'Retrasado');
+
+      expect(find.text('Cliente de prueba'), findsOneWidget);
+      expect(find.text('Retrasado'), findsWidgets);
+    });
+
+    testWidgets('el chip Pendiente excluye los trabajos vencidos', (
+      tester,
+    ) async {
+      mockManualidades.insert(
+        0,
+        manualidadConFecha(DateTime(2014, 6, 1))
+            .copyWith(cliente: 'Cliente de prueba'),
+      );
+      await abrirLista(tester);
+
+      await tappingChip(tester, 'Pendiente');
+
+      expect(find.text('Cliente de prueba'), findsNothing);
+    });
+
+    testWidgets('el badge de la tarjeta se recalcula con la fecha vencida', (
+      tester,
+    ) async {
+      mockManualidades.insert(
+        0,
+        manualidadConFecha(DateTime(2014, 6, 1))
+            .copyWith(cliente: 'Cliente de prueba'),
+      );
+      await abrirLista(tester);
+
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Cliente de prueba'),
+            matching: find.byType(Card),
+          ),
+          matching: find.text('Retrasado'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('el chip Pagado filtra los trabajos con el saldo cubierto', (
+      tester,
+    ) async {
+      await abrirLista(tester);
+
+      await tappingChip(tester, 'Pagado');
+
+      // Carlos va por anticipo y Elena por el switch manual; Lucía también
+      // tiene el saldo cubierto pero su producción ya terminó.
+      expect(find.text('Carlos Mendoza'), findsOneWidget);
+      expect(find.text('Elena Castro'), findsOneWidget);
+      expect(find.text('Lucía Fernández'), findsNothing);
+      expect(find.text('Ana Torres'), findsNothing);
+    });
+
+    testWidgets('el chip Completado no absorbe los trabajos vencidos', (
+      tester,
+    ) async {
+      mockManualidades.insert(
+        0,
+        manualidadConFecha(DateTime(2014, 6, 1))
+            .copyWith(cliente: 'Cliente de prueba'),
+      );
+      await abrirLista(tester);
+
+      await tappingChip(tester, 'Completado');
+
+      expect(find.text('Cliente de prueba'), findsNothing);
+      expect(find.text('Lucía Fernández'), findsOneWidget);
+    });
+
+    testWidgets('la búsqueda por cliente filtra la lista', (tester) async {
+      await abrirLista(tester);
+
+      await tester.enterText(
+        find.widgetWithIcon(TextField, Icons.search),
+        'carlos',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Carlos Mendoza'), findsOneWidget);
+      expect(find.text('Ana Torres'), findsNothing);
+    });
+
+    testWidgets('incluye trabajos del último día del rango', (tester) async {
+      final ahora = DateTime.now();
+      final fin = DateTime(ahora.year, ahora.month + 1, 1);
+      mockManualidades.insert(
+        0,
+        manualidadConFecha(DateTime(fin.year, fin.month, fin.day, 18)).copyWith(
+          cliente: 'Cliente de prueba',
+          estado: EstadoManualidad.completado,
+        ),
+      );
+      await abrirLista(tester);
+
+      await tester.ensureVisible(find.byTooltip('Filtrar por fechas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Filtrar por fechas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cliente de prueba'), findsOneWidget);
+    });
+
+    testWidgets('muestra Sin resultados cuando nada coincide', (tester) async {
+      await abrirLista(tester);
+
+      await tester.enterText(
+        find.widgetWithIcon(TextField, Icons.search),
+        'no existe este cliente',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sin resultados'), findsOneWidget);
     });
   });
 

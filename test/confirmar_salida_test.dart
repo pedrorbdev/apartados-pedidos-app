@@ -17,6 +17,7 @@ import 'package:pedidos_apartados_app/screens/nuevo_apartado_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_manualidad_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_producto_screen.dart';
 import 'package:pedidos_apartados_app/screens/pedido_producto_detalle_screen.dart';
+import 'package:pedidos_apartados_app/screens/producto_manualidad_screen.dart';
 
 final pedidoConSaldo = mockPedidosProductos.firstWhere(
   (p) => (p.topeAbono ?? 0) > 0,
@@ -32,6 +33,7 @@ final manualidadConSaldo = Manualidad(
   createdAt: DateTime(2026),
   telefono: '555',
   anticipo: 150,
+  pagado: false,
   productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
 );
 
@@ -842,6 +844,154 @@ void main() {
       expect(find.text('Detalle del pedido'), findsNothing);
       expect(find.text('abrir'), findsOneWidget);
       expect(salida()?.cliente, 'Otro cliente');
+    });
+  });
+
+  group('producto de manualidad', () {
+    Future<ProductoManualidad? Function()> abrirProductoManualidad(
+      WidgetTester tester, {
+      ProductoManualidad? producto,
+    }) async {
+      ProductoManualidad? resultado;
+      tester.view.physicalSize = const Size(900, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  resultado = await Navigator.push<ProductoManualidad>(
+                    context,
+                    MaterialPageRoute<ProductoManualidad>(
+                      builder: (context) =>
+                          ProductoManualidadScreen(producto: producto),
+                    ),
+                  );
+                },
+                child: const Text('abrir'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('abrir'));
+      await tester.pumpAndSettle();
+      return () => resultado;
+    }
+
+    final productoGuardado = ProductoManualidad(
+      nombre: 'Vaso',
+      costo: 450.0,
+      nota: 'Cristal',
+    );
+
+    testWidgets('sin cambios, el back cierra sin diálogo', (tester) async {
+      await abrirProductoManualidad(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('Nuevo Producto'), findsNothing);
+      expect(find.text('abrir'), findsOneWidget);
+    });
+
+    testWidgets('abrir un producto guardado sin tocarlo no marca cambios', (
+      tester,
+    ) async {
+      await abrirProductoManualidad(tester, producto: productoGuardado);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('abrir'), findsOneWidget);
+    });
+
+    testWidgets('escribir el nombre marca cambios pendientes', (tester) async {
+      await abrirProductoManualidad(tester);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nombre del producto'),
+        'Maceta',
+      );
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets('cambiar el costo marca cambios pendientes', (tester) async {
+      await abrirProductoManualidad(tester, producto: productoGuardado);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Costo (opcional)'),
+        '500',
+      );
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets('cambiar la nota marca cambios pendientes', (tester) async {
+      await abrirProductoManualidad(tester, producto: productoGuardado);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nota (opcional)'),
+        'Vidrio',
+      );
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets('volver a los valores originales ya no marca cambios', (
+      tester,
+    ) async {
+      await abrirProductoManualidad(tester, producto: productoGuardado);
+      final nombre = find.widgetWithText(TextFormField, 'Nombre del producto');
+      await tester.enterText(nombre, 'Maceta');
+      await tester.pumpAndSettle();
+      await tester.enterText(nombre, 'Vaso');
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('abrir'), findsOneWidget);
+    });
+
+    testWidgets('descartar los cambios no devuelve nada', (tester) async {
+      final salida = await abrirProductoManualidad(tester);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nombre del producto'),
+        'Maceta',
+      );
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Salir sin guardar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('abrir'), findsOneWidget);
+      expect(salida(), isNull);
+    });
+
+    testWidgets('guardar cierra con el producto y sin diálogo', (tester) async {
+      final salida = await abrirProductoManualidad(tester);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nombre del producto'),
+        'Maceta',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Costo (opcional)'),
+        '300',
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('abrir'), findsOneWidget);
+      expect(salida()?.nombre, 'Maceta');
+      expect(salida()?.costo, 300.0);
     });
   });
 

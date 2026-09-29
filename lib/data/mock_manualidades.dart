@@ -13,6 +13,7 @@ final mockManualidades = <Manualidad>[
     createdAt: DateTime(2026, 9, 18),
     telefono: '+52 55 1234 5678',
     anticipo: 150,
+    pagado: false,
     abonos: [Abono(fecha: DateTime(2026, 9, 20), monto: 100)],
     productos: [
       ProductoManualidad(nombre: 'Bolso tejido a crochet', costo: 300),
@@ -28,11 +29,12 @@ final mockManualidades = <Manualidad>[
     cliente: 'Carlos Mendoza',
     producto: 'Maceta de cerámica personalizada',
     fechaEntrega: DateTime(2026, 9, 15),
-    estado: EstadoManualidad.retrasado,
+    estado: EstadoManualidad.pendiente,
     creadoPor: 'Jorge Ruiz',
     createdAt: DateTime(2026, 9, 1),
     telefono: '+52 55 2345 6789',
     anticipo: 320,
+    pagado: false,
     productos: [
       ProductoManualidad(
         nombre: 'Maceta de cerámica personalizada',
@@ -50,6 +52,7 @@ final mockManualidades = <Manualidad>[
     creadoPor: 'María López',
     createdAt: DateTime(2026, 9, 10),
     telefono: '+52 55 3456 7890',
+    pagado: false,
     abonos: [Abono(fecha: DateTime(2026, 9, 22), monto: 280)],
     productos: [
       ProductoManualidad(nombre: 'Álbum de fotos decorado', costo: 280),
@@ -65,6 +68,7 @@ final mockManualidades = <Manualidad>[
     createdAt: DateTime(2026, 9, 5),
     telefono: '+52 55 4567 8901',
     anticipo: 120,
+    pagado: false,
     productos: [
       ProductoManualidad(nombre: 'Llavero bordado a mano', costo: 120),
     ],
@@ -98,6 +102,7 @@ final mockManualidades = <Manualidad>[
     createdAt: DateTime(2026, 8, 28),
     telefono: '+52 55 6789 0123',
     anticipo: 200,
+    pagado: false,
     abonos: [Abono(fecha: DateTime(2026, 9, 3), monto: 150)],
     productos: [
       ProductoManualidad(
@@ -116,6 +121,7 @@ final mockManualidades = <Manualidad>[
     creadoPor: 'María López',
     createdAt: DateTime(2026, 9, 20),
     telefono: '+52 55 7890 1234',
+    pagado: false,
     productos: [
       ProductoManualidad(
         nombre: 'Arcoíris de macramé',

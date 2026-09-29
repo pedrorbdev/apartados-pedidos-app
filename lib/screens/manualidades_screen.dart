@@ -23,7 +23,8 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
       final coincideBusqueda =
           _busqueda.isEmpty ||
           m.cliente.toLowerCase().contains(_busqueda.toLowerCase());
-      final coincideEstado = _filtroEstado == null || m.estado == _filtroEstado;
+      final coincideEstado =
+          _filtroEstado == null || m.estadoEfectivo == _filtroEstado;
       final coincideRango =
           _rango == null ||
           (!m.fechaEntrega.isBefore(_rango!.start) &&
@@ -230,7 +231,7 @@ class _ManualidadCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  _EstadoBadge(estado: manualidad.estado),
+                  _EstadoBadge(estado: manualidad.estadoEfectivo),
                 ],
               ),
               const SizedBox(height: 4),
