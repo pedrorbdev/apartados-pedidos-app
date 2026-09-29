@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pedidos_apartados_app/data/mock_manualidades.dart';
 import 'package:pedidos_apartados_app/data/mock_pedidos_productos.dart';
 import 'package:pedidos_apartados_app/models/abono.dart';
 import 'package:pedidos_apartados_app/models/manualidad.dart';
 import 'package:pedidos_apartados_app/models/pedido_producto.dart';
 import 'package:pedidos_apartados_app/models/producto_manualidad.dart';
 import 'package:pedidos_apartados_app/screens/abono_pedido_screen.dart';
+import 'package:pedidos_apartados_app/screens/manualidad_detalle_screen.dart';
+import 'package:pedidos_apartados_app/screens/manualidades_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_manualidad_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_producto_screen.dart';
 import 'package:pedidos_apartados_app/screens/pedido_producto_detalle_screen.dart';
@@ -26,6 +29,16 @@ PedidoProducto pedidoConFecha(DateTime fecha) => PedidoProducto(
   fechaSolicitada: fecha,
   usuarioCreador: 'Test',
   estado: EstadoPedido.pendiente,
+);
+
+Manualidad manualidadConFecha(DateTime fecha) => Manualidad(
+  id: 'tmp-${fecha.microsecondsSinceEpoch}',
+  cliente: 'Cliente de prueba',
+  producto: 'Producto de prueba',
+  fechaEntrega: fecha,
+  estado: EstadoManualidad.pendiente,
+  creadoPor: 'Test',
+  createdAt: DateTime(2026),
 );
 
 Future<void> _abrirNuevo(WidgetTester tester) async {
@@ -139,6 +152,39 @@ Future<void> _tappingAgregarProducto(
   await _tappingGuardar(tester, 'Guardar');
 }
 
+Future<Manualidad? Function()> _abrirDetalleManualidad(
+  WidgetTester tester,
+  Manualidad manualidad,
+) async {
+  Manualidad? resultado;
+  tester.view.physicalSize = const Size(900, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () async {
+              resultado = await Navigator.push<Manualidad>(
+                context,
+                MaterialPageRoute<Manualidad>(
+                  builder: (context) =>
+                      ManualidadDetalleScreen(manualidad: manualidad),
+                ),
+              );
+            },
+            child: const Text('abrir'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('abrir'));
+  await tester.pumpAndSettle();
+  return () => resultado;
+}
+
 double _posicion(WidgetTester tester, Finder finder) =>
     tester.getTopLeft(finder).dy;
 
@@ -218,6 +264,44 @@ void main() {
         ]),
         'Vaso y 2 más',
       );
+    });
+
+    test('el costo de la manualidad se deriva de los productos', () {
+      final manualidad = manualidadConFecha(DateTime(2026)).copyWith(
+        productos: const [
+          ProductoManualidad(nombre: 'Vaso', costo: 300),
+          ProductoManualidad(nombre: 'Abanico', costo: 150),
+        ],
+      );
+
+      expect(manualidad.costo, 450);
+      expect(manualidad.copyWith(productos: const []).costo, isNull);
+    });
+
+    test('el saldo de la manualidad descuenta anticipo y abonos', () {
+      final manualidad = manualidadConFecha(DateTime(2026)).copyWith(
+        productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
+        anticipo: 150.0,
+        abonos: [Abono(fecha: DateTime(2026), monto: 100)],
+      );
+
+      expect(manualidad.totalAbonado, 100);
+      expect(manualidad.totalPagado, 250);
+      expect(manualidad.saldo, 200);
+      expect(manualidad.topeAbono, 200);
+    });
+
+    test('el tope de abono de la manualidad depende de pagado y del costo', () {
+      final pagada = manualidadConFecha(DateTime(2026)).copyWith(
+        productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
+        pagado: true,
+      );
+      expect(pagada.topeAbono, 0);
+
+      final sinCosto = manualidadConFecha(DateTime(2026))
+          .copyWith(productos: const [ProductoManualidad(nombre: 'Vaso')]);
+      expect(sinCosto.saldo, isNull);
+      expect(sinCosto.topeAbono, isNull);
     });
   });
 
@@ -776,6 +860,571 @@ void main() {
 
       expect(find.text('Estado de cuenta'), findsOneWidget);
       expect(find.text('El pedido está pagado por completo.'), findsOneWidget);
+    });
+  });
+
+  group('detalle de manualidad', () {
+    Manualidad conSaldo() => manualidadConFecha(DateTime(2027, 12, 1)).copyWith(
+      telefono: '555',
+      anticipo: 150.0,
+      productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
+    );
+
+    Manualidad sinCosto() => manualidadConFecha(DateTime(2027, 12, 1)).copyWith(
+      telefono: '555',
+      productos: const [ProductoManualidad(nombre: 'Vaso')],
+    );
+
+    testWidgets('la card del listado abre el detalle', (tester) async {
+      tester.view.physicalSize = const Size(900, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MaterialApp(home: ManualidadesScreen()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ana Torres'), findsOneWidget);
+
+      await tester.tap(find.text('Ana Torres'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Detalle del pedido'), findsOneWidget);
+      expect(find.text('Registrado por: María López'), findsOneWidget);
+    });
+
+    testWidgets('el saldo baja exactamente por el monto de cada abono', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(tester, conSaldo());
+
+      expect(find.text('Resumen financiero'), findsOneWidget);
+      expect(find.text('Saldo pendiente'), findsOneWidget);
+      expect(find.text('\$450.00'), findsWidgets);
+      expect(find.text('\$150.00'), findsOneWidget);
+      expect(find.text('\$0.00'), findsOneWidget);
+
+      await _tappingGuardar(tester, 'Agregar abono');
+      await tester.enterText(campo('Monto'), '100');
+      await tester.pumpAndSettle();
+      await _tappingGuardar(tester, 'Guardar');
+
+      expect(find.text('Abonos (1)'), findsOneWidget);
+      expect(find.text(formatearFecha(DateTime.now())), findsOneWidget);
+      expect(find.text('\$100.00'), findsWidgets);
+      expect(find.text('\$200.00'), findsOneWidget);
+    });
+
+    testWidgets('explica el saldo a favor del cliente', (tester) async {
+      await _abrirDetalleManualidad(
+        tester,
+        conSaldo().copyWith(
+          productos: const [ProductoManualidad(nombre: 'Vaso', costo: 100)],
+        ),
+      );
+
+      expect(find.text('Saldo a favor del cliente'), findsOneWidget);
+      expect(find.text('\$50.00'), findsOneWidget);
+      expect(
+        find.textContaining('Hay más dinero pagado que el costo del pedido'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('confirma el trabajo liquidado sin marcarlo en rojo', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(
+        tester,
+        conSaldo().copyWith(anticipo: 450.0),
+      );
+
+      expect(find.text('Estado de cuenta'), findsOneWidget);
+      expect(find.text('El trabajo está pagado por completo.'), findsOneWidget);
+    });
+
+    testWidgets('distingue un trabajo marcado como pagado', (tester) async {
+      await _abrirDetalleManualidad(tester, conSaldo().copyWith(pagado: true));
+
+      expect(find.text('Marcaste este trabajo como pagado.'), findsOneWidget);
+      expect(find.text('Agregar abono'), findsNothing);
+      expect(find.byTooltip('Eliminar abono'), findsNothing);
+    });
+
+    testWidgets('un trabajo sin costo definido muestra el total abonado', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(
+        tester,
+        sinCosto().copyWith(
+          abonos: [Abono(fecha: DateTime(2026, 8, 5), monto: 120)],
+        ),
+      );
+
+      expect(find.text('Sin costo definido'), findsWidgets);
+      expect(find.text('Saldo pendiente'), findsNothing);
+      expect(find.text('\$120.00'), findsWidgets);
+      expect(
+        find.text(
+          'El trabajo no tiene costo definido, los abonos solo se acumulan.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Agregar abono'), findsOneWidget);
+    });
+
+    testWidgets('un trabajo sin abonos avisa que no hay ninguno', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(tester, conSaldo());
+
+      expect(find.text('Abonos (0)'), findsOneWidget);
+      expect(find.text('Sin abonos registrados'), findsOneWidget);
+    });
+
+    testWidgets('agregar abono abre el formulario con el saldo pendiente', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(tester, conSaldo());
+      await _tappingGuardar(tester, 'Agregar abono');
+
+      expect(find.text('Nuevo Abono'), findsOneWidget);
+      expect(find.text('Saldo pendiente: \$300.00'), findsOneWidget);
+
+      final fecha = tester.widget<TextField>(
+        find.descendant(
+          of: campo('Fecha del abono'),
+          matching: find.byType(TextField),
+        ),
+      );
+      expect(fecha.controller?.text, formatearFecha(DateTime.now()));
+    });
+
+    testWidgets('rechaza un abono mayor al saldo pendiente', (tester) async {
+      await _abrirDetalleManualidad(tester, conSaldo());
+      await _tappingGuardar(tester, 'Agregar abono');
+
+      await tester.enterText(campo('Monto'), '10000');
+      await tester.pumpAndSettle();
+      await _tappingGuardar(tester, 'Guardar');
+
+      expect(
+        find.text('El abono no puede ser mayor al saldo pendiente (\$300.00)'),
+        findsOneWidget,
+      );
+      expect(find.text('Nuevo Abono'), findsOneWidget);
+    });
+
+    testWidgets('un trabajo sin costo admite un abono de cualquier monto', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(tester, sinCosto());
+      await _tappingGuardar(tester, 'Agregar abono');
+
+      expect(
+        find.text(
+          'Este pedido no tiene costo definido, los abonos se acumulan.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.enterText(campo('Monto'), '10000');
+      await tester.pumpAndSettle();
+      await _tappingGuardar(tester, 'Guardar');
+
+      expect(find.text('Abonos (1)'), findsOneWidget);
+      expect(find.text('\$10000.00'), findsWidgets);
+    });
+
+    testWidgets('ordena los abonos de la más reciente a la más antigua', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(
+        tester,
+        conSaldo().copyWith(
+          abonos: [
+            Abono(fecha: DateTime(2026, 3, 10), monto: 100),
+            Abono(fecha: DateTime(2026, 8, 5), monto: 50),
+          ],
+        ),
+      );
+
+      expect(
+        _posicion(tester, find.text('05/08/2026')),
+        lessThan(_posicion(tester, find.text('10/03/2026'))),
+      );
+    });
+
+    testWidgets('eliminar un abono pide confirmación y devuelve el saldo', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(
+        tester,
+        conSaldo().copyWith(
+          abonos: [Abono(fecha: DateTime(2026, 8, 5), monto: 100)],
+        ),
+      );
+
+      await tester.ensureVisible(find.byTooltip('Eliminar abono'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Eliminar abono'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('¿Eliminar este abono?'), findsOneWidget);
+      expect(
+        find.text('Se eliminará el abono de \$100.00 del 05/08/2026.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Sí, eliminar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Abonos (0)'), findsOneWidget);
+      expect(find.text('Sin abonos registrados'), findsOneWidget);
+      expect(find.text('\$300.00'), findsOneWidget);
+    });
+
+    testWidgets('un trabajo entregado no ofrece cambiar el estado ni cobrar', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(
+        tester,
+        conSaldo().copyWith(estado: EstadoManualidad.entregado),
+      );
+
+      expect(find.text('Marcar como completado'), findsNothing);
+      expect(find.text('Marcar como entregado'), findsNothing);
+      expect(find.text('Marcar como cancelado'), findsNothing);
+      expect(find.text('Agregar abono'), findsNothing);
+      expect(find.byTooltip('Eliminar abono'), findsNothing);
+    });
+
+    testWidgets('un trabajo cancelado tampoco ofrece cambiar el estado', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(
+        tester,
+        conSaldo().copyWith(estado: EstadoManualidad.cancelado),
+      );
+
+      expect(find.text('Marcar como completado'), findsNothing);
+      expect(find.text('Marcar como entregado'), findsNothing);
+      expect(find.text('Marcar como cancelado'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('Cancelado'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('un trabajo vencido se muestra y se guarda como retrasado', (
+      tester,
+    ) async {
+      final salida = await _abrirDetalleManualidad(
+        tester,
+        manualidadConFecha(DateTime(2026)).copyWith(
+          telefono: '555',
+          productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
+        ),
+      );
+
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('Retrasado'),
+        ),
+        findsOneWidget,
+      );
+
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(salida()?.estado, EstadoManualidad.retrasado);
+    });
+
+    testWidgets('editar un producto recalcula el costo total al momento', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(
+        tester,
+        conSaldo().copyWith(
+          abonos: [Abono(fecha: DateTime(2026, 8, 5), monto: 100)],
+        ),
+      );
+      final tarjeta = find.byKey(const ValueKey('producto-0-Vaso'));
+      await tester.ensureVisible(tarjeta);
+      await tester.pumpAndSettle();
+
+      await tester.tap(tarjeta);
+      await tester.pumpAndSettle();
+      await tester.enterText(campo('Costo (opcional)'), '100');
+      await tester.pumpAndSettle();
+      await _tappingGuardar(tester, 'Guardar');
+
+      expect(find.text('\$100.00'), findsWidgets);
+      expect(find.text('Saldo a favor del cliente'), findsOneWidget);
+
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(find.text('El costo no cubre lo ya pagado'), findsOneWidget);
+      expect(
+        find.text(
+          'El costo no puede ser menor a lo ya pagado (\$250.00), '
+          'el saldo quedaría negativo',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Detalle del pedido'), findsOneWidget);
+    });
+
+    testWidgets('quitar el último producto impide guardar', (tester) async {
+      final salida = await _abrirDetalleManualidad(tester, conSaldo());
+
+      await tester.ensureVisible(find.byTooltip('Quitar producto'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Quitar producto'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Puedes agregar varios productos, cada uno con su costo y su nota.',
+        ),
+        findsOneWidget,
+      );
+
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(
+        find.text('Agrega al menos un producto al pedido'),
+        findsOneWidget,
+      );
+      expect(find.text('Detalle del pedido'), findsOneWidget);
+      expect(salida(), isNull);
+    });
+
+    testWidgets('encender Pagado sin costo bloquea el guardado', (
+      tester,
+    ) async {
+      final salida = await _abrirDetalleManualidad(tester, sinCosto());
+
+      await tester.ensureVisible(find.byType(Switch));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(
+        find.text('Ingresa el costo de al menos un producto'),
+        findsOneWidget,
+      );
+      expect(find.text('Detalle del pedido'), findsOneWidget);
+      expect(salida(), isNull);
+    });
+
+    testWidgets('guardar con el cliente y el teléfono vacíos no cierra', (
+      tester,
+    ) async {
+      final salida = await _abrirDetalleManualidad(tester, conSaldo());
+
+      await tester.enterText(campo('Cliente'), '');
+      await tester.enterText(campo('Teléfono'), '');
+      await tester.pumpAndSettle();
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(find.text('Este campo es obligatorio'), findsNWidgets(2));
+      expect(
+        find.text('Revisa los campos marcados antes de guardar'),
+        findsOneWidget,
+      );
+      expect(find.text('Detalle del pedido'), findsOneWidget);
+      expect(salida(), isNull);
+    });
+
+    testWidgets('marcar como completado pide confirmación y cambia el badge', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(tester, conSaldo());
+      await _tappingGuardar(tester, 'Marcar como completado');
+
+      expect(find.text('¿Marcar como completado?'), findsOneWidget);
+      expect(
+        find.text('El trabajo de Cliente de prueba quedará como completado.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Sí, completado'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('¿Marcar como completado?'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('Completado'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('marcar como entregado y cancelado piden confirmación', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(tester, conSaldo());
+
+      await _tappingGuardar(tester, 'Marcar como entregado');
+
+      expect(find.text('¿Marcar como entregado?'), findsOneWidget);
+      expect(
+        find.text('El trabajo de Cliente de prueba quedará como entregado.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('¿Marcar como entregado?'), findsNothing);
+
+      await _tappingGuardar(tester, 'Marcar como cancelado');
+
+      expect(find.text('¿Cancelar este trabajo?'), findsOneWidget);
+      expect(
+        find.text('El trabajo de Cliente de prueba quedará como cancelado.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Sí, cancelar'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('Cancelado'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('guardar devuelve el trabajo actualizado sin preguntar', (
+      tester,
+    ) async {
+      final salida = await _abrirDetalleManualidad(
+        tester,
+        manualidadConFecha(DateTime(2027, 12, 1)).copyWith(
+          telefono: '555',
+          anticipo: 150.0,
+          productos: const [
+            ProductoManualidad(nombre: 'Vaso', costo: 450),
+            ProductoManualidad(nombre: 'Abanico', costo: 300),
+          ],
+        ),
+      );
+
+      await tester.enterText(campo('Cliente'), 'Ana Actualizada');
+      await tester.pumpAndSettle();
+      await _tappingGuardar(tester, 'Marcar como completado');
+      await tester.tap(find.text('Sí, completado'));
+      await tester.pumpAndSettle();
+
+      final tarjeta = find.byKey(const ValueKey('producto-0-Vaso'));
+      await tester.ensureVisible(tarjeta);
+      await tester.pumpAndSettle();
+      await tester.tap(tarjeta);
+      await tester.pumpAndSettle();
+      await tester.enterText(campo('Nombre del producto'), 'Maceta');
+      await tester.pumpAndSettle();
+      await _tappingGuardar(tester, 'Guardar');
+
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('Detalle del pedido'), findsNothing);
+      expect(salida()?.cliente, 'Ana Actualizada');
+      expect(salida()?.telefono, '555');
+      expect(salida()?.estado, EstadoManualidad.completado);
+      expect(salida()?.anticipo, 150);
+      expect(salida()?.producto, 'Maceta y 1 más');
+      expect(salida()?.costo, 750);
+    });
+
+    testWidgets('bajar el costo por debajo de lo pagado no deja guardar', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(tester, conSaldo());
+
+      final tarjeta = find.byKey(const ValueKey('producto-0-Vaso'));
+      await tester.ensureVisible(tarjeta);
+      await tester.pumpAndSettle();
+      await tester.tap(tarjeta);
+      await tester.pumpAndSettle();
+      await tester.enterText(campo('Costo (opcional)'), '100');
+      await tester.pumpAndSettle();
+      await _tappingGuardar(tester, 'Guardar');
+
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(find.text('El costo no cubre lo ya pagado'), findsOneWidget);
+      expect(find.text('Detalle del pedido'), findsOneWidget);
+    });
+
+    testWidgets('el guardado se refleja en el listado', (tester) async {
+      final original = List<Manualidad>.of(mockManualidades);
+      addTearDown(
+        () => mockManualidades
+          ..clear()
+          ..addAll(original),
+      );
+      tester.view.physicalSize = const Size(900, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(const MaterialApp(home: ManualidadesScreen()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ana Torres'));
+      await tester.pumpAndSettle();
+
+      await _tappingGuardar(tester, 'Marcar como completado');
+      await tester.tap(find.text('Sí, completado'));
+      await tester.pumpAndSettle();
+      await _tappingAgregarProducto(tester, nombre: 'Maceta');
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(find.text('Ana Torres'), findsOneWidget);
+      expect(find.text('Bolso tejido a crochet y 2 más'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Ana Torres'),
+            matching: find.byType(Card),
+          ),
+          matching: find.text('Completado'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        mockManualidades.firstWhere((m) => m.id == 'm001').producto,
+        'Bolso tejido a crochet y 2 más',
+      );
+    });
+
+    testWidgets('el listado conserva los siete registros mock', (tester) async {
+      tester.view.physicalSize = const Size(900, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MaterialApp(home: ManualidadesScreen()));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Card), findsNWidgets(7));
+      expect(find.byType(FilterChip), findsNWidgets(6));
+      for (final cliente in const [
+        'Ana Torres',
+        'Carlos Mendoza',
+        'Lucía Fernández',
+        'Pedro Gutiérrez',
+        'Elena Castro',
+        'Ricardo Salas',
+        'Rosa Delgado',
+      ]) {
+        expect(find.text(cliente), findsOneWidget);
+      }
     });
   });
 

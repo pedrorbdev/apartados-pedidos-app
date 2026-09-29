@@ -1,14 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pedidos_apartados_app/data/mock_manualidades.dart';
 import 'package:pedidos_apartados_app/data/mock_pedidos_productos.dart';
+import 'package:pedidos_apartados_app/models/abono.dart';
 import 'package:pedidos_apartados_app/models/manualidad.dart';
 import 'package:pedidos_apartados_app/models/pedido_producto.dart';
+import 'package:pedidos_apartados_app/models/producto_manualidad.dart';
+import 'package:pedidos_apartados_app/screens/manualidad_detalle_screen.dart';
+import 'package:pedidos_apartados_app/screens/manualidades_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_manualidad_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_producto_screen.dart';
 import 'package:pedidos_apartados_app/screens/pedido_producto_detalle_screen.dart';
 
 final pedidoConSaldo = mockPedidosProductos.firstWhere(
   (p) => (p.topeAbono ?? 0) > 0,
+);
+
+final manualidadConSaldo = Manualidad(
+  id: 'tmp-manualidad',
+  cliente: 'Cliente de prueba',
+  producto: 'Vaso',
+  fechaEntrega: DateTime(2027, 12, 1),
+  estado: EstadoManualidad.pendiente,
+  creadoPor: 'Test',
+  createdAt: DateTime(2026),
+  telefono: '555',
+  anticipo: 150,
+  productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
+);
+
+final manualidadConAbono = manualidadConSaldo.copyWith(
+  abonos: [Abono(fecha: DateTime(2026, 8, 5), monto: 100)],
 );
 
 Future<void> _abrirNuevo(WidgetTester tester) async {
@@ -42,9 +64,8 @@ Future<void> _abrirDetalle(WidgetTester tester) async {
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute<PedidoProducto>(
-                builder: (context) => PedidoProductoDetalleScreen(
-                  pedido: pedidoConSaldo,
-                ),
+                builder: (context) =>
+                    PedidoProductoDetalleScreen(pedido: pedidoConSaldo),
               ),
             ),
             child: const Text('abrir'),
@@ -79,14 +100,51 @@ Future<void> _abrirNuevaManualidad(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _agregarProducto(WidgetTester tester) async {
+Future<Manualidad? Function()> _abrirDetalleManualidad(
+  WidgetTester tester, {
+  Manualidad? manualidad,
+}) async {
+  final registro = manualidad ?? manualidadConSaldo;
+  Manualidad? resultado;
+  tester.view.physicalSize = const Size(900, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () async {
+              resultado = await Navigator.push<Manualidad>(
+                context,
+                MaterialPageRoute<Manualidad>(
+                  builder: (context) =>
+                      ManualidadDetalleScreen(manualidad: registro),
+                ),
+              );
+            },
+            child: const Text('abrir'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('abrir'));
+  await tester.pumpAndSettle();
+  return () => resultado;
+}
+
+Future<void> _agregarProducto(
+  WidgetTester tester, {
+  String nombre = 'Vaso',
+}) async {
   await tester.ensureVisible(find.text('Agregar producto'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Agregar producto'));
   await tester.pumpAndSettle();
   await tester.enterText(
     find.widgetWithText(TextFormField, 'Nombre del producto'),
-    'Vaso',
+    nombre,
   );
   await tester.pumpAndSettle();
   await tester.ensureVisible(find.text('Guardar'));
@@ -328,6 +386,222 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+  });
+
+  group('detalle de manualidad', () {
+    testWidgets('sin cambios, el back cierra sin diálogo', (tester) async {
+      await _abrirDetalleManualidad(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('Detalle del pedido'), findsNothing);
+      expect(find.text('abrir'), findsOneWidget);
+    });
+
+    testWidgets('editar el cliente marca cambios pendientes', (tester) async {
+      await _abrirDetalleManualidad(tester);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Cliente'),
+        'Otro cliente',
+      );
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets('cambiar la fecha de entrega marca cambios pendientes', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(tester);
+      final fecha = find.widgetWithText(TextFormField, 'Fecha de entrega');
+      await tester.ensureVisible(fecha);
+      await tester.tap(fecha);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(DatePickerDialog),
+          matching: find.text('15'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets('encender Pagado marca cambios pendientes', (tester) async {
+      await _abrirDetalleManualidad(tester);
+      await tester.ensureVisible(find.byType(Switch));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets('agregar un abono marca cambios pendientes', (tester) async {
+      await _abrirDetalleManualidad(tester);
+      await tester.ensureVisible(find.text('Agregar abono'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Agregar abono'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextFormField, 'Monto'), '50');
+      await tester.ensureVisible(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nuevo Abono'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets('eliminar un abono marca cambios pendientes', (tester) async {
+      await _abrirDetalleManualidad(tester, manualidad: manualidadConAbono);
+      await tester.ensureVisible(find.byTooltip('Eliminar abono'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Eliminar abono'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sí, eliminar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Abonos (0)'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets('agregar un producto marca cambios pendientes', (tester) async {
+      await _abrirDetalleManualidad(tester);
+      await _agregarProducto(tester, nombre: 'Maceta');
+      expect(find.text('Nuevo Producto'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets('quitar un producto marca cambios pendientes', (tester) async {
+      await _abrirDetalleManualidad(tester);
+      await tester.ensureVisible(find.byTooltip('Quitar producto'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Quitar producto'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets('abrir un producto sin tocarlo no marca cambios', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(tester);
+      final tarjeta = find.byKey(const ValueKey('producto-0-Vaso'));
+      await tester.ensureVisible(tarjeta);
+      await tester.pumpAndSettle();
+      await tester.tap(tarjeta);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nuevo Producto'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('Detalle del pedido'), findsNothing);
+      expect(find.text('abrir'), findsOneWidget);
+    });
+
+    testWidgets('marcar como completado marca cambios pendientes', (
+      tester,
+    ) async {
+      await _abrirDetalleManualidad(tester);
+      await tester.ensureVisible(find.text('Marcar como completado'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Marcar como completado'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sí, completado'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets('descartar los cambios no devuelve nada al listado', (
+      tester,
+    ) async {
+      final salida = await _abrirDetalleManualidad(tester);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Cliente'),
+        'Otro cliente',
+      );
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Salir sin guardar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('Detalle del pedido'), findsNothing);
+      expect(salida(), isNull);
+    });
+
+    testWidgets('volver atrás sin guardar deja el listado intacto', (
+      tester,
+    ) async {
+      final original = List<Manualidad>.of(mockManualidades);
+      addTearDown(
+        () => mockManualidades
+          ..clear()
+          ..addAll(original),
+      );
+      tester.view.physicalSize = const Size(900, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(const MaterialApp(home: ManualidadesScreen()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ana Torres'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Cliente'),
+        'Cliente descartado',
+      );
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Salir sin guardar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ana Torres'), findsOneWidget);
+      expect(find.text('Cliente descartado'), findsNothing);
+      expect(
+        mockManualidades.firstWhere((m) => m.id == 'm001').cliente,
+        'Ana Torres',
+      );
+    });
+
+    testWidgets('guardar cambios cierra con la manualidad y sin diálogo', (
+      tester,
+    ) async {
+      final salida = await _abrirDetalleManualidad(tester);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Cliente'),
+        'Otro cliente',
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Guardar cambios'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar cambios'));
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('Detalle del pedido'), findsNothing);
+      expect(find.text('abrir'), findsOneWidget);
+      expect(salida()?.cliente, 'Otro cliente');
     });
   });
 }

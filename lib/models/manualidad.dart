@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import 'abono.dart';
 import 'producto_manualidad.dart';
 
 enum EstadoManualidad { pendiente, completado, entregado, retrasado, cancelado }
+
+const Object _sinCambio = Object();
 
 extension EstadoManualidadLabel on EstadoManualidad {
   String get label {
@@ -44,13 +47,13 @@ class Manualidad {
   final EstadoManualidad estado;
   final String creadoPor;
   final DateTime createdAt;
-  final double? costo;
   final double? anticipo;
   final String telefono;
   final String especificaciones;
   final bool pagado;
   final List<String> imagenes;
   final List<ProductoManualidad> productos;
+  final List<Abono> abonos;
 
   const Manualidad({
     required this.id,
@@ -60,14 +63,50 @@ class Manualidad {
     required this.estado,
     required this.creadoPor,
     required this.createdAt,
-    this.costo,
     this.anticipo,
     this.telefono = '',
     this.especificaciones = '',
     this.pagado = false,
     this.imagenes = const [],
     this.productos = const [],
+    this.abonos = const [],
   });
+
+  Manualidad copyWith({
+    String? cliente,
+    String? telefono,
+    String? producto,
+    DateTime? fechaEntrega,
+    EstadoManualidad? estado,
+    Object? anticipo = _sinCambio,
+    bool? pagado,
+    List<String>? imagenes,
+    List<ProductoManualidad>? productos,
+    List<Abono>? abonos,
+  }) {
+    return Manualidad(
+      id: id,
+      cliente: cliente ?? this.cliente,
+      producto: producto ?? this.producto,
+      fechaEntrega: fechaEntrega ?? this.fechaEntrega,
+      estado: estado ?? this.estado,
+      creadoPor: creadoPor,
+      createdAt: createdAt,
+      telefono: telefono ?? this.telefono,
+      especificaciones: especificaciones,
+      anticipo: anticipo == _sinCambio ? this.anticipo : anticipo as double?,
+      pagado: pagado ?? this.pagado,
+      imagenes: imagenes ?? this.imagenes,
+      productos: productos ?? this.productos,
+      abonos: abonos ?? this.abonos,
+    );
+  }
+
+  // El costo ya no se guarda: se deriva de los productos.
+  double? get costo => totalProductos(productos);
+
+  static double redondearMonto(double monto) =>
+      (monto * 100).roundToDouble() / 100;
 
   static double? totalProductos(List<ProductoManualidad> productos) {
     if (productos.every((producto) => producto.costo == null)) {
@@ -86,4 +125,52 @@ class Manualidad {
     }
     return '${productos.first.nombre} y ${productos.length - 1} más';
   }
+
+  double get totalAbonado =>
+      abonos.fold<double>(0, (suma, abono) => suma + abono.monto);
+
+  double get totalPagado => (anticipo ?? 0) + totalAbonado;
+
+  // null cuando ningún producto define costo: no hay saldo ni tope.
+  double? get saldo {
+    final costoTotal = costo;
+    if (costoTotal == null) {
+      return null;
+    }
+    return redondearMonto(costoTotal - totalPagado);
+  }
+
+  // 0 cuando el trabajo está pagado o el saldo ya está cubierto;
+  // null cuando no hay costo definido, en cuyo caso no hay tope.
+  double? get topeAbono {
+    if (pagado) {
+      return 0;
+    }
+    final saldoActual = saldo;
+    if (saldoActual == null) {
+      return null;
+    }
+    return saldoActual > 0 ? saldoActual : 0;
+  }
+
+  // Estado terminal: no admite cambios de estado ni abonos.
+  bool get esCerrado =>
+      estado == EstadoManualidad.entregado ||
+      estado == EstadoManualidad.cancelado;
+
+  // El README define Retrasado como automático al superar la fecha de entrega.
+  bool get esPendienteVencido {
+    if (estado != EstadoManualidad.pendiente) {
+      return false;
+    }
+    final limite = DateTime(
+      fechaEntrega.year,
+      fechaEntrega.month,
+      fechaEntrega.day,
+    );
+    return DateTime.now().isAfter(limite);
+  }
+
+  EstadoManualidad get estadoEfectivo =>
+      esPendienteVencido ? EstadoManualidad.retrasado : estado;
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/mock_manualidades.dart';
 import '../models/manualidad.dart';
 import '../theme/app_colors.dart';
+import 'manualidad_detalle_screen.dart';
 import 'nuevo_pedido_manualidad_screen.dart';
 
 class ManualidadesScreen extends StatefulWidget {
@@ -29,6 +30,27 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
               !m.fechaEntrega.isAfter(_rango!.end));
       return coincideBusqueda && coincideEstado && coincideRango;
     }).toList();
+  }
+
+  Future<void> _abrirDetalle(Manualidad manualidad) async {
+    final id = manualidad.id;
+    final resultado = await Navigator.push<Manualidad>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ManualidadDetalleScreen(manualidad: manualidad),
+      ),
+    );
+    if (resultado == null) {
+      return;
+    }
+    if (!context.mounted) {
+      return;
+    }
+    final indice = mockManualidades.indexWhere((m) => m.id == id);
+    if (indice < 0) {
+      return;
+    }
+    setState(() => mockManualidades[indice] = resultado);
   }
 
   Future<void> _seleccionarRango() async {
@@ -120,8 +142,10 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
                     itemCount: registros.length,
                     separatorBuilder: (context, index) =>
                         const SizedBox(height: 12),
-                    itemBuilder: (context, index) =>
-                        _ManualidadCard(manualidad: registros[index]),
+                    itemBuilder: (context, index) => _ManualidadCard(
+                      manualidad: registros[index],
+                      onTap: _abrirDetalle,
+                    ),
                   ),
           ),
         ],
@@ -171,9 +195,10 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
 }
 
 class _ManualidadCard extends StatelessWidget {
-  const _ManualidadCard({required this.manualidad});
+  const _ManualidadCard({required this.manualidad, required this.onTap});
 
   final Manualidad manualidad;
+  final ValueChanged<Manualidad> onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -182,48 +207,52 @@ class _ManualidadCard extends StatelessWidget {
         '${fecha.day.toString().padLeft(2, '0')}/'
         '${fecha.month.toString().padLeft(2, '0')}/'
         '${fecha.year}';
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    manualidad.cliente,
-                    style: const TextStyle(
-                      color: AppColors.text,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
+    return InkWell(
+      onTap: () => onTap(manualidad),
+      borderRadius: BorderRadius.circular(12),
+      child: Card(
+        elevation: 0,
+        color: Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      manualidad.cliente,
+                      style: const TextStyle(
+                        color: AppColors.text,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
                     ),
                   ),
-                ),
-                _EstadoBadge(estado: manualidad.estado),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              manualidad.producto,
-              style: const TextStyle(color: AppColors.text),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Entrega: $fechaText',
-              style: const TextStyle(color: AppColors.text),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Registrado por: ${manualidad.creadoPor}',
-              style: const TextStyle(
-                color: AppColors.primary,
-                fontWeight: FontWeight.w600,
+                  _EstadoBadge(estado: manualidad.estado),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 4),
+              Text(
+                manualidad.producto,
+                style: const TextStyle(color: AppColors.text),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Entrega: $fechaText',
+                style: const TextStyle(color: AppColors.text),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Registrado por: ${manualidad.creadoPor}',
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
