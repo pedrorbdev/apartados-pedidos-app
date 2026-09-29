@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../data/mock_apartados.dart';
 import '../models/apartado.dart';
 import '../theme/app_colors.dart';
+import '../widgets/validacion_pedido.dart';
+import 'nuevo_apartado_screen.dart';
 
 class ApartadosScreen extends StatefulWidget {
   const ApartadosScreen({super.key});
@@ -168,11 +170,23 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {
+        onPressed: () async {
+          final apartado = await Navigator.push<Apartado>(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const NuevoApartadoScreen(),
+            ),
+          );
+          if (apartado == null || !context.mounted) {
+            return;
+          }
+          setState(() => mockApartados.add(apartado));
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(
-              const SnackBar(content: Text('Agregar registro: próximamente')),
+              SnackBar(
+                content: Text('Apartado registrado para ${apartado.cliente}'),
+              ),
             );
         },
         backgroundColor: AppColors.secondary,
@@ -184,14 +198,8 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
   }
 }
 
-String _formatoFecha(DateTime fecha) {
-  final dia = fecha.day.toString().padLeft(2, '0');
-  final mes = fecha.month.toString().padLeft(2, '0');
-  return '$dia/$mes/${fecha.year}';
-}
-
 String _formatoRango(DateTimeRange rango) {
-  return '${_formatoFecha(rango.start)} - ${_formatoFecha(rango.end)}';
+  return '${formatearFecha(rango.start)} - ${formatearFecha(rango.end)}';
 }
 
 class _EmptyState extends StatelessWidget {
@@ -250,6 +258,13 @@ class _ApartadoCard extends StatelessWidget {
                 _EstadoChip(estado: apartado.estado),
               ],
             ),
+            if (apartado.resumenProductos.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                apartado.resumenProductos,
+                style: const TextStyle(color: AppColors.text),
+              ),
+            ],
             const SizedBox(height: 8),
             Text(
               'Registrado por ${apartado.creadoPor}',
@@ -257,16 +272,25 @@ class _ApartadoCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Vencimiento: ${_formatoFecha(apartado.vencimiento)}',
+              'Vencimiento: ${formatearFecha(apartado.vencimiento)}',
               style: const TextStyle(color: AppColors.text),
             ),
             const SizedBox(height: 4),
-            Text(
-              'Saldo: \$${apartado.saldo.toStringAsFixed(2)}',
-              style: const TextStyle(
-                color: AppColors.text,
-                fontWeight: FontWeight.w600,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Total: ${formatearMonto(apartado.total)}',
+                  style: const TextStyle(color: AppColors.text),
+                ),
+                Text(
+                  'Saldo: ${formatearMonto(apartado.saldo)}',
+                  style: const TextStyle(
+                    color: AppColors.text,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -282,20 +306,10 @@ class _EstadoChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color color;
-    switch (estado) {
-      case ApartadoEstado.activo:
-        color = AppColors.primary;
-      case ApartadoEstado.retrasado:
-        color = AppColors.alert;
-      case ApartadoEstado.liquidado:
-        color = AppColors.secondary;
-    }
-
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: color,
+        color: estado.color,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(

@@ -3,11 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pedidos_apartados_app/data/mock_manualidades.dart';
 import 'package:pedidos_apartados_app/data/mock_pedidos_productos.dart';
 import 'package:pedidos_apartados_app/models/abono.dart';
+import 'package:pedidos_apartados_app/models/apartado.dart';
 import 'package:pedidos_apartados_app/models/manualidad.dart';
 import 'package:pedidos_apartados_app/models/pedido_producto.dart';
 import 'package:pedidos_apartados_app/models/producto_manualidad.dart';
 import 'package:pedidos_apartados_app/screens/manualidad_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/manualidades_screen.dart';
+import 'package:pedidos_apartados_app/screens/nuevo_apartado_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_manualidad_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_producto_screen.dart';
 import 'package:pedidos_apartados_app/screens/pedido_producto_detalle_screen.dart';
@@ -146,6 +148,56 @@ Future<void> _agregarProducto(
     find.widgetWithText(TextFormField, 'Nombre del producto'),
     nombre,
   );
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text('Guardar'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Guardar'));
+  await tester.pumpAndSettle();
+}
+
+Future<Apartado? Function()> _abrirNuevoApartado(WidgetTester tester) async {
+  Apartado? resultado;
+  tester.view.physicalSize = const Size(900, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () async {
+              resultado = await Navigator.push<Apartado>(
+                context,
+                MaterialPageRoute<Apartado>(
+                  builder: (context) => const NuevoApartadoScreen(),
+                ),
+              );
+            },
+            child: const Text('abrir'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('abrir'));
+  await tester.pumpAndSettle();
+  return () => resultado;
+}
+
+Future<void> _agregarProductoApartado(
+  WidgetTester tester, {
+  String nombre = 'Licuadora',
+  String costo = '500',
+}) async {
+  await tester.ensureVisible(find.text('Agregar producto'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Agregar producto'));
+  await tester.pumpAndSettle();
+  await tester.enterText(
+    find.widgetWithText(TextFormField, 'Nombre del producto'),
+    nombre,
+  );
+  await tester.enterText(find.widgetWithText(TextFormField, 'Costo'), costo);
   await tester.pumpAndSettle();
   await tester.ensureVisible(find.text('Guardar'));
   await tester.pumpAndSettle();
@@ -386,6 +438,142 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+  });
+
+  group('nuevo apartado', () {
+    testWidgets('sin cambios, el back cierra sin diálogo', (tester) async {
+      await _abrirNuevoApartado(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('Nuevo Apartado'), findsNothing);
+      expect(find.text('abrir'), findsOneWidget);
+    });
+
+    testWidgets('escribir en un campo marca cambios pendientes', (
+      tester,
+    ) async {
+      await _abrirNuevoApartado(tester);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Cliente'),
+        'Ana',
+      );
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+      expect(
+        find.text('Hay cambios sin guardar. Si sales ahora se perderán.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Seguir editando'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nuevo Apartado'), findsOneWidget);
+    });
+
+    testWidgets('agregar un producto marca cambios pendientes', (tester) async {
+      await _abrirNuevoApartado(tester);
+      await _agregarProductoApartado(tester);
+      expect(find.text('Nuevo Apartado'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets('quitar el producto devuelve el formulario a limpio', (
+      tester,
+    ) async {
+      await _abrirNuevoApartado(tester);
+      await _agregarProductoApartado(tester);
+      await tester.ensureVisible(find.byTooltip('Quitar producto'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Quitar producto'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('abrir'), findsOneWidget);
+    });
+
+    testWidgets('corregir el vencimiento marca cambios pendientes', (
+      tester,
+    ) async {
+      await _abrirNuevoApartado(tester);
+      final vencimiento = find.widgetWithText(TextFormField, 'Vencimiento');
+      await tester.ensureVisible(vencimiento);
+      await tester.pumpAndSettle();
+      await tester.tap(vencimiento);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(DatePickerDialog),
+          matching: find.text('15'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets(
+      'abrir el picker y aceptar sin mover la fecha no marca cambios',
+      (tester) async {
+        await _abrirNuevoApartado(tester);
+        final vencimiento = find.widgetWithText(TextFormField, 'Vencimiento');
+        await tester.ensureVisible(vencimiento);
+        await tester.pumpAndSettle();
+        await tester.tap(vencimiento);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Descartar cambios'), findsNothing);
+        expect(find.text('abrir'), findsOneWidget);
+      },
+    );
+
+    testWidgets('descartar los cambios no devuelve nada', (tester) async {
+      final salida = await _abrirNuevoApartado(tester);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Cliente'),
+        'Ana',
+      );
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Salir sin guardar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('Nuevo Apartado'), findsNothing);
+      expect(salida(), isNull);
+    });
+
+    testWidgets('guardar cierra con el modelo y sin diálogo', (tester) async {
+      final salida = await _abrirNuevoApartado(tester);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Cliente'),
+        'Ana',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Teléfono'),
+        '555',
+      );
+      await _agregarProductoApartado(tester);
+      await tester.ensureVisible(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('Nuevo Apartado'), findsNothing);
+      expect(find.text('abrir'), findsOneWidget);
+      expect(salida()?.cliente, 'Ana');
+      expect(salida()?.telefono, '555');
+      expect(salida()?.total, 500);
     });
   });
 

@@ -1,3 +1,11 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../theme/app_colors.dart';
+import 'abono.dart';
+import 'producto_apartado.dart';
+
 enum ApartadoEstado {
   activo('Activo'),
   retrasado('Retrasado'),
@@ -6,26 +14,95 @@ enum ApartadoEstado {
   const ApartadoEstado(this.label);
 
   final String label;
+
+  Color get color {
+    switch (this) {
+      case ApartadoEstado.activo:
+        return AppColors.primary;
+      case ApartadoEstado.retrasado:
+        return AppColors.alert;
+      case ApartadoEstado.liquidado:
+        return AppColors.secondary;
+    }
+  }
 }
 
 class Apartado {
   final String id;
   final String cliente;
-  final ApartadoEstado estado;
   final String creadoPor;
   final DateTime fechaCreacion;
   final DateTime vencimiento;
-  final double total;
-  final double saldo;
+  final String telefono;
+  final List<ProductoApartado> productos;
+  final List<Abono> abonos;
 
   const Apartado({
     required this.id,
     required this.cliente,
-    required this.estado,
     required this.creadoPor,
     required this.fechaCreacion,
     required this.vencimiento,
-    required this.total,
-    required this.saldo,
+    this.telefono = '',
+    this.productos = const [],
+    this.abonos = const [],
   });
+
+  static double redondearMonto(double monto) =>
+      (monto * 100).roundToDouble() / 100;
+
+  // Regla del README: la fecha de vencimiento no se ingresa, se calcula
+  // sumando exactamente 2 meses a la fecha de creación. Vive acá para que el
+  // alta la precargue. Recorta contra el último día del mes destino:
+  // 31/12/2026 -> 28/02/2027.
+  static DateTime vencimientoPorDefecto(DateTime fechaCreacion) {
+    final mesDestino = fechaCreacion.month + 2;
+    final anioDestino = fechaCreacion.year + (mesDestino - 1) ~/ 12;
+    final mes = (mesDestino - 1) % 12 + 1;
+    final ultimoDia = DateTime(anioDestino, mes + 1, 0).day;
+    final dia = fechaCreacion.day > ultimoDia ? ultimoDia : fechaCreacion.day;
+    return DateTime(anioDestino, mes, dia);
+  }
+
+  // El total ya no se guarda: se deriva de los productos.
+  double get total {
+    final suma = productos.fold<double>(0, (acc, p) => acc + p.costo);
+    return redondearMonto(suma);
+  }
+
+  double get totalAbonado =>
+      abonos.fold<double>(0, (suma, abono) => suma + abono.monto);
+
+  // Nunca negativo: un abono nunca puede superar el total, y el recorte es la
+  // red que lo garantiza.
+  double get saldo => math.max(0, redondearMonto(total - totalAbonado));
+
+  // '' si la lista está vacía, el nombre si tiene uno,
+  // '<nombre> y N más' si tiene varios. Mismo criterio que
+  // Manualidad.resumenProductos.
+  String get resumenProductos {
+    if (productos.isEmpty) {
+      return '';
+    }
+    if (productos.length == 1) {
+      return productos.first.nombre;
+    }
+    return '${productos.first.nombre} y ${productos.length - 1} más';
+  }
+
+  // Estado estrictamente automático (README): no se modifica a mano.
+  ApartadoEstado get estado {
+    if (saldo <= 0) {
+      return ApartadoEstado.liquidado;
+    }
+    final limite = DateTime(
+      vencimiento.year,
+      vencimiento.month,
+      vencimiento.day,
+    );
+    if (DateTime.now().isAfter(limite)) {
+      return ApartadoEstado.retrasado;
+    }
+    return ApartadoEstado.activo;
+  }
 }
