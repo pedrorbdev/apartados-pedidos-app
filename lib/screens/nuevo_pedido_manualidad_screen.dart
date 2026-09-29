@@ -6,10 +6,12 @@ import 'package:image_picker/image_picker.dart';
 import '../data/mock_manualidades.dart';
 import '../data/usuario_demo.dart';
 import '../models/manualidad.dart';
+import '../models/producto_manualidad.dart';
 import '../theme/app_colors.dart';
 import '../widgets/confirmar_salida.dart';
 import '../widgets/imagen_miniatura.dart';
 import '../widgets/validacion_pedido.dart';
+import 'producto_manualidad_screen.dart';
 
 class NuevoPedidoManualidadScreen extends StatefulWidget {
   const NuevoPedidoManualidadScreen({super.key});
@@ -23,33 +25,37 @@ class _NuevoPedidoManualidadScreenState
     extends State<NuevoPedidoManualidadScreen>
     with ConfirmarSalida {
   final _formKey = GlobalKey<FormState>();
-  final _costoKey = GlobalKey<FormFieldState<String>>();
+  final _anticipoKey = GlobalKey<FormFieldState<String>>();
+  final _productosKey = GlobalKey();
   final _clienteController = TextEditingController();
   final _telefonoController = TextEditingController();
-  final _productoController = TextEditingController();
-  final _especificacionesController = TextEditingController();
-  final _costoController = TextEditingController();
+  final _anticipoController = TextEditingController();
   late final TextEditingController _fechaController;
   late DateTime _fechaInicial;
   late DateTime _fechaEntrega;
   final _imagenes = <String>[];
+  final _productos = <ProductoManualidad>[];
   final _picker = ImagePicker();
   bool _pagado = false;
   bool _conTexto = false;
+  bool _intentoGuardar = false;
+
+  double? get _costoTotal => Manualidad.totalProductos(_productos);
+
+  bool get _faltaCostoPagado => _pagado && (_costoTotal ?? 0) <= 0;
 
   @override
   bool get hayCambios =>
       _conTexto ||
       _fechaEntrega != _fechaInicial ||
       _pagado ||
+      _productos.isNotEmpty ||
       _imagenes.isNotEmpty;
 
   List<TextEditingController> get _campos => [
     _clienteController,
     _telefonoController,
-    _productoController,
-    _especificacionesController,
-    _costoController,
+    _anticipoController,
   ];
 
   bool get _tieneTexto =>
@@ -92,6 +98,8 @@ class _NuevoPedidoManualidadScreenState
     }
   }
 
+  void _revalidarAnticipo() => _anticipoKey.currentState?.validate();
+
   @override
   void dispose() {
     for (final controller in _campos) {
@@ -120,7 +128,42 @@ class _NuevoPedidoManualidadScreenState
 
   void _alternarPagado(bool valor) {
     setState(() => _pagado = valor);
-    _costoKey.currentState?.validate();
+    _revalidarAnticipo();
+  }
+
+  Future<void> _agregarProducto() async {
+    final producto = await _abrirProducto();
+    if (producto == null || !mounted) {
+      return;
+    }
+    setState(() => _productos.add(producto));
+    _revalidarAnticipo();
+  }
+
+  Future<void> _editarProducto(int indice) async {
+    final producto = await _abrirProducto(editar: _productos[indice]);
+    if (producto == null || !mounted) {
+      return;
+    }
+    setState(() => _productos[indice] = producto);
+    _revalidarAnticipo();
+  }
+
+  Future<ProductoManualidad?> _abrirProducto({ProductoManualidad? editar}) {
+    return Navigator.push<ProductoManualidad>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ProductoManualidadScreen(
+          producto: editar,
+          costoObligatorio: _pagado,
+        ),
+      ),
+    );
+  }
+
+  void _quitarProducto(int indice) {
+    setState(() => _productos.removeAt(indice));
+    _revalidarAnticipo();
   }
 
   Future<void> _abrirOrigenImagenes() async {
@@ -195,30 +238,35 @@ class _NuevoPedidoManualidadScreenState
       );
   }
 
-  String? _validarCosto(String? value) {
-    if (_pagado) {
-      final costo = parseMonto(value);
-      if (costo == null || costo == 0) {
-        return 'Ingresa el costo del trabajo';
-      }
-    }
-    return validarMontoOpcional(value);
+  String? _validarAnticipo(String? value) {
+    return validarAnticipoSinSaldoNegativo(
+      valorCosto: _costoTotal?.toString(),
+      valorAnticipo: value,
+      totalAbonado: 0,
+    );
   }
 
   bool _validarFormulario() {
     final valido = _formKey.currentState?.validate() ?? false;
-    if (!valido) {
-      _desplazarAlPrimerError();
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: const Text('Revisa los campos marcados antes de guardar'),
-            backgroundColor: AppColors.alert,
-          ),
-        );
+    final productosOk = _productos.isNotEmpty && !_faltaCostoPagado;
+    if (valido && productosOk) {
+      return true;
     }
-    return valido;
+    setState(() => _intentoGuardar = true);
+    if (valido) {
+      _desplazarAProductos();
+    } else {
+      _desplazarAlPrimerError();
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Revisa los campos marcados antes de guardar'),
+          backgroundColor: AppColors.alert,
+        ),
+      );
+    return false;
   }
 
   void _desplazarAlPrimerError() {
@@ -236,6 +284,19 @@ class _NuevoPedidoManualidadScreenState
     }
   }
 
+  void _desplazarAProductos() {
+    final contexto = _productosKey.currentContext;
+    if (contexto == null) {
+      return;
+    }
+    Scrollable.ensureVisible(
+      contexto,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
+      alignment: 0.2,
+    );
+  }
+
   Future<void> _guardar() async {
     if (!_validarFormulario()) {
       return;
@@ -244,15 +305,16 @@ class _NuevoPedidoManualidadScreenState
       id: 'm${(mockManualidades.length + 1).toString().padLeft(3, '0')}',
       cliente: _clienteController.text.trim(),
       telefono: _telefonoController.text.trim(),
-      producto: _productoController.text.trim(),
+      producto: Manualidad.resumenProductos(_productos),
       fechaEntrega: _fechaEntrega,
       estado: EstadoManualidad.pendiente,
       creadoPor: usuarioDemo,
       createdAt: DateTime.now(),
-      costo: parseMonto(_costoController.text),
-      especificaciones: _especificacionesController.text.trim(),
+      costo: _costoTotal,
+      anticipo: _pagado ? null : parseMonto(_anticipoController.text),
       pagado: _pagado,
       imagenes: List.unmodifiable(_imagenes),
+      productos: List.unmodifiable(_productos),
     );
     await popRoute(manualidad);
   }
@@ -275,21 +337,22 @@ class _NuevoPedidoManualidadScreenState
                 controller: _clienteController,
                 validator: validarObligatorio,
                 textCapitalization: TextCapitalization.words,
-                decoration: _decoration('Cliente', Icons.person_outline),
+                decoration: _decoration(
+                  'Cliente',
+                  Icons.person_outline,
+                  helper: 'Nombre de quien hace el pedido',
+                ),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _telefonoController,
                 validator: validarObligatorio,
                 keyboardType: TextInputType.phone,
-                decoration: _decoration('Teléfono', Icons.phone_outlined),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _productoController,
-                validator: validarObligatorio,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: _decoration('Producto', Icons.handyman_outlined),
+                decoration: _decoration(
+                  'Teléfono',
+                  Icons.phone_outlined,
+                  helper: 'Número para avisar el avance',
+                ),
               ),
               const SizedBox(height: 16),
               TextFormField(
@@ -301,29 +364,8 @@ class _NuevoPedidoManualidadScreenState
                   Icons.calendar_today_outlined,
                 ),
               ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _especificacionesController,
-                textCapitalization: TextCapitalization.sentences,
-                maxLines: 4,
-                decoration: _decoration(
-                  'Especificaciones (opcional)',
-                  Icons.notes_outlined,
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                key: _costoKey,
-                controller: _costoController,
-                validator: _validarCosto,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: _decoration(
-                  _pagado ? 'Costo' : 'Costo (opcional)',
-                  Icons.attach_money,
-                ),
-              ),
+              _bloqueProductos(),
+              _bloqueAnticipo(),
               const SizedBox(height: 16),
               _switchPagado(),
               const SizedBox(height: 16),
@@ -346,6 +388,211 @@ class _NuevoPedidoManualidadScreenState
     );
   }
 
+  Widget _bloqueProductos() {
+    return Padding(
+      key: _productosKey,
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Productos del pedido',
+            style: TextStyle(
+              color: AppColors.text,
+              fontWeight: FontWeight.w600,
+              fontSize: 16,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (_productos.isEmpty)
+            _avisoSinProductos()
+          else
+            for (var indice = 0; indice < _productos.length; indice++)
+              _tarjetaProducto(_productos[indice], indice),
+          const SizedBox(height: 4),
+          OutlinedButton.icon(
+            onPressed: _agregarProducto,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primary,
+              side: const BorderSide(color: AppColors.primary),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+            icon: const Icon(Icons.add),
+            label: const Text('Agregar producto'),
+          ),
+          const SizedBox(height: 8),
+          _filaCostoTotal(),
+        ],
+      ),
+    );
+  }
+
+  Widget _avisoSinProductos() {
+    final sinProductos = _intentoGuardar;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: sinProductos
+              ? AppColors.alert
+              : AppColors.primary.withValues(alpha: 0.25),
+        ),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 38),
+        child: Center(
+          child: Text(
+            sinProductos ? 'Agrega al menos un producto al pedido' : 'Puedes agregar varios productos, cada uno con su costo y su nota.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              color: sinProductos
+                  ? AppColors.alert
+                  : AppColors.text.withValues(alpha: 0.7),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tarjetaProducto(ProductoManualidad producto, int indice) {
+    return Card(
+      key: ValueKey('producto-$indice-${producto.nombre}'),
+      elevation: 0,
+      color: Colors.white,
+      margin: const EdgeInsets.only(bottom: 8),
+      child: InkWell(
+        onTap: () => _editarProducto(indice),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      producto.nombre,
+                      style: const TextStyle(
+                        color: AppColors.text,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (producto.nota.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        producto.nota,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.text.withValues(alpha: 0.7),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  producto.costo == null
+                      ? 'Sin costo'
+                      : formatearMonto(producto.costo!),
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: () => _quitarProducto(indice),
+                tooltip: 'Quitar producto',
+                icon: const Icon(Icons.delete_outline, color: AppColors.alert),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _filaCostoTotal() {
+    final costoTotal = _costoTotal;
+    final faltaCosto = _intentoGuardar && _faltaCostoPagado;
+    final texto = faltaCosto
+        ? 'Ingresa el costo de al menos un producto'
+        : costoTotal == null
+        ? 'Sin costo definido'
+        : formatearMonto(costoTotal);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: faltaCosto
+            ? AppColors.alert.withValues(alpha: 0.08)
+            : AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.calculate_outlined,
+            color: AppColors.primary,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              'Costo total',
+              style: TextStyle(
+                color: AppColors.text,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Text(
+            texto,
+            style: TextStyle(
+              color: faltaCosto ? AppColors.alert : AppColors.primary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bloqueAnticipo() {
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+      alignment: Alignment.topCenter,
+      child: _pagado
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: TextFormField(
+                key: _anticipoKey,
+                controller: _anticipoController,
+                validator: _validarAnticipo,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: _decoration(
+                  'Anticipo (opcional)',
+                  Icons.payments_outlined,
+                  helper: 'Ej. 500',
+                ),
+              ),
+            ),
+    );
+  }
+
   Widget _switchPagado() {
     return Material(
       color: AppColors.surface,
@@ -357,10 +604,6 @@ class _NuevoPedidoManualidadScreenState
         title: const Text(
           'Pagado',
           style: TextStyle(color: AppColors.text, fontWeight: FontWeight.w600),
-        ),
-        subtitle: const Text(
-          'El trabajo ya está liquidado',
-          style: TextStyle(color: AppColors.text),
         ),
       ),
     );
@@ -478,9 +721,11 @@ class _NuevoPedidoManualidadScreenState
     );
   }
 
-  InputDecoration _decoration(String label, IconData icon) {
+  InputDecoration _decoration(String label, IconData icon, {String? helper}) {
     return InputDecoration(
       labelText: label,
+      helperText: helper,
+      helperMaxLines: 1,
       prefixIcon: Icon(icon, color: AppColors.primary),
       filled: true,
       fillColor: Colors.white,

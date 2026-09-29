@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pedidos_apartados_app/data/mock_pedidos_productos.dart';
+import 'package:pedidos_apartados_app/models/manualidad.dart';
 import 'package:pedidos_apartados_app/models/pedido_producto.dart';
+import 'package:pedidos_apartados_app/screens/nuevo_pedido_manualidad_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_producto_screen.dart';
 import 'package:pedidos_apartados_app/screens/pedido_producto_detalle_screen.dart';
 
@@ -52,6 +54,44 @@ Future<void> _abrirDetalle(WidgetTester tester) async {
     ),
   );
   await tester.tap(find.text('abrir'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _abrirNuevaManualidad(WidgetTester tester) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<Manualidad>(
+                builder: (context) => const NuevoPedidoManualidadScreen(),
+              ),
+            ),
+            child: const Text('abrir'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('abrir'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _agregarProducto(WidgetTester tester) async {
+  await tester.ensureVisible(find.text('Agregar producto'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Agregar producto'));
+  await tester.pumpAndSettle();
+  await tester.enterText(
+    find.widgetWithText(TextFormField, 'Nombre del producto'),
+    'Vaso',
+  );
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text('Guardar'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Guardar'));
   await tester.pumpAndSettle();
 }
 
@@ -210,9 +250,8 @@ void main() {
                   resultado = await Navigator.push<PedidoProducto>(
                     context,
                     MaterialPageRoute<PedidoProducto>(
-                      builder: (context) => PedidoProductoDetalleScreen(
-                        pedido: pedidoConSaldo,
-                      ),
+                      builder: (context) =>
+                          PedidoProductoDetalleScreen(pedido: pedidoConSaldo),
                     ),
                   );
                 },
@@ -233,6 +272,62 @@ void main() {
       expect(find.text('Descartar cambios'), findsNothing);
       expect(find.text('Detalle del pedido'), findsNothing);
       expect(resultado?.cliente, 'Otro cliente');
+    });
+  });
+
+  group('nuevo pedido de manualidad', () {
+    testWidgets('sin cambios, el back cierra sin diálogo', (tester) async {
+      await _abrirNuevaManualidad(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('Nuevo Pedido'), findsNothing);
+      expect(find.text('abrir'), findsOneWidget);
+    });
+
+    testWidgets('agregar un producto marca cambios pendientes', (tester) async {
+      await _abrirNuevaManualidad(tester);
+      await _agregarProducto(tester);
+      expect(find.text('Nuevo Producto'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
+    });
+
+    testWidgets('quitar el producto devuelve el formulario a limpio', (
+      tester,
+    ) async {
+      await _abrirNuevaManualidad(tester);
+      await _agregarProducto(tester);
+      await tester.ensureVisible(find.byTooltip('Quitar producto'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Quitar producto'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('abrir'), findsOneWidget);
+    });
+
+    testWidgets('editar un producto marca cambios pendientes', (tester) async {
+      await _abrirNuevaManualidad(tester);
+      await _agregarProducto(tester);
+      await tester.ensureVisible(find.text('Vaso'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Vaso'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nota (opcional)'),
+        'Plata 925',
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar cambios'), findsOneWidget);
     });
   });
 }

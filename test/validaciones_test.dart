@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pedidos_apartados_app/data/mock_pedidos_productos.dart';
 import 'package:pedidos_apartados_app/models/abono.dart';
+import 'package:pedidos_apartados_app/models/manualidad.dart';
 import 'package:pedidos_apartados_app/models/pedido_producto.dart';
+import 'package:pedidos_apartados_app/models/producto_manualidad.dart';
 import 'package:pedidos_apartados_app/screens/abono_pedido_screen.dart';
+import 'package:pedidos_apartados_app/screens/nuevo_pedido_manualidad_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_producto_screen.dart';
 import 'package:pedidos_apartados_app/screens/pedido_producto_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/pedidos_productos_screen.dart';
+import 'package:pedidos_apartados_app/screens/producto_manualidad_screen.dart';
 import 'package:pedidos_apartados_app/widgets/validacion_pedido.dart';
 
 final pedidoConSaldo = mockPedidosProductos.firstWhere(
@@ -50,6 +54,94 @@ Future<void> _tappingGuardar(WidgetTester tester, String texto) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _abrirManualidad(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(900, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(home: const NuevoPedidoManualidadScreen()),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<Manualidad?> _crearManualidad(
+  WidgetTester tester,
+  Future<void> Function(WidgetTester tester) llenar,
+) async {
+  Manualidad? resultado;
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () async {
+              resultado = await Navigator.push<Manualidad>(
+                context,
+                MaterialPageRoute<Manualidad>(
+                  builder: (context) => const NuevoPedidoManualidadScreen(),
+                ),
+              );
+            },
+            child: const Text('abrir'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('abrir'));
+  await tester.pumpAndSettle();
+  await llenar(tester);
+  await _tappingGuardar(tester, 'Guardar');
+  return resultado;
+}
+
+Future<void> _abrirProductoManualidad(
+  WidgetTester tester, {
+  ProductoManualidad? producto,
+  bool costoObligatorio = false,
+}) async {
+  tester.view.physicalSize = const Size(900, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: ProductoManualidadScreen(
+        producto: producto,
+        costoObligatorio: costoObligatorio,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tappingAgregarProducto(
+  WidgetTester tester, {
+  String nombre = 'Vaso',
+  String? costo,
+  String nota = '',
+  bool costoObligatorio = false,
+}) async {
+  await tester.ensureVisible(find.text('Agregar producto'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Agregar producto'));
+  await tester.pumpAndSettle();
+  await tester.enterText(campo('Nombre del producto'), nombre);
+  if (costo != null) {
+    await tester.enterText(
+      campo(costoObligatorio ? 'Costo' : 'Costo (opcional)'),
+      costo,
+    );
+  }
+  if (nota.isNotEmpty) {
+    await tester.enterText(campo('Nota (opcional)'), nota);
+  }
+  await tester.pumpAndSettle();
+  await _tappingGuardar(tester, 'Guardar');
+}
+
+double _posicion(WidgetTester tester, Finder finder) =>
+    tester.getTopLeft(finder).dy;
+
 void main() {
   group('modelo', () {
     test('el saldo se redondea y no queda negativo por residuos', () {
@@ -92,9 +184,53 @@ void main() {
       expect(limpio.nota, isNull);
       expect(limpio.telefono, isNull);
     });
+
+    test('el total de productos suma los costos sin residuos', () {
+      final total = Manualidad.totalProductos(const [
+        ProductoManualidad(nombre: 'Vaso', costo: 0.1),
+        ProductoManualidad(nombre: 'Abanico', costo: 0.2),
+      ]);
+      expect(total, 0.3);
+    });
+
+    test('sin costos definidos el total de productos es nulo', () {
+      expect(Manualidad.totalProductos(const []), isNull);
+      expect(
+        Manualidad.totalProductos(const [
+          ProductoManualidad(nombre: 'Vaso'),
+          ProductoManualidad(nombre: 'Abanico'),
+        ]),
+        isNull,
+      );
+    });
+
+    test('el resumen nombra el producto y cuenta el resto', () {
+      expect(Manualidad.resumenProductos(const []), isEmpty);
+      expect(
+        Manualidad.resumenProductos(const [ProductoManualidad(nombre: 'Vaso')]),
+        'Vaso',
+      );
+      expect(
+        Manualidad.resumenProductos(const [
+          ProductoManualidad(nombre: 'Vaso'),
+          ProductoManualidad(nombre: 'Abanico'),
+          ProductoManualidad(nombre: 'Llavero'),
+        ]),
+        'Vaso y 2 más',
+      );
+    });
   });
 
   group('alta de pedido', () {
+    testWidgets('el anticipo se pide antes que el costo', (tester) async {
+      await _abrirNuevo(tester);
+
+      expect(
+        tester.getTopLeft(campo('Anticipo (opcional)')).dy,
+        lessThan(tester.getTopLeft(campo('Costo (opcional)')).dy),
+      );
+    });
+
     testWidgets('bloquea un anticipo mayor al costo', (tester) async {
       await _abrirNuevo(tester);
       await _llenarNuevo(tester);
@@ -167,6 +303,376 @@ void main() {
       await _tappingGuardar(tester, 'Guardar');
 
       expect(resultado?.saldo, 0);
+    });
+  });
+
+  group('alta de manualidad', () {
+    testWidgets('el switch de pagado no explica su significado', (
+      tester,
+    ) async {
+      await _abrirManualidad(tester);
+
+      expect(find.text('Pagado'), findsOneWidget);
+      expect(find.text('El trabajo ya está liquidado'), findsNothing);
+    });
+
+    testWidgets('activar Pagado retira el anticipo y desliza el formulario', (
+      tester,
+    ) async {
+      await _abrirManualidad(tester);
+      final switchAntes = _posicion(tester, find.byType(SwitchListTile));
+      final botonAntes = _posicion(tester, find.byType(FilledButton));
+
+      expect(campo('Anticipo (opcional)'), findsOneWidget);
+
+      await tester.tap(find.byType(Switch));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final botonMitad = _posicion(tester, find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      final botonDespues = _posicion(tester, find.byType(FilledButton));
+
+      expect(
+        find.text(
+          'Puedes agregar varios productos, cada uno con su costo y su nota.',
+        ),
+        findsOneWidget,
+      );
+      expect(campo('Anticipo (opcional)'), findsNothing);
+      expect(botonDespues, lessThan(botonAntes));
+      expect(
+        _posicion(tester, find.byType(SwitchListTile)),
+        lessThan(switchAntes),
+      );
+      expect(botonMitad, lessThan(botonAntes));
+      expect(botonMitad, greaterThan(botonDespues));
+
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Puedes agregar varios productos, cada uno con su costo y su nota.',
+        ),
+        findsOneWidget,
+      );
+      expect(campo('Anticipo (opcional)'), findsOneWidget);
+      expect(
+        _posicion(tester, find.byType(SwitchListTile)),
+        moreOrLessEquals(switchAntes),
+      );
+      expect(
+        _posicion(tester, find.byType(FilledButton)),
+        moreOrLessEquals(botonAntes),
+      );
+    });
+
+    testWidgets(
+      'el costo total se muestra antes del anticipo y sin especificaciones',
+      (tester) async {
+        await _abrirManualidad(tester);
+
+        expect(
+          tester.getTopLeft(find.text('Costo total')).dy,
+          lessThan(tester.getTopLeft(campo('Anticipo (opcional)')).dy),
+        );
+        expect(find.text('Sin costo definido'), findsOneWidget);
+        expect(find.text('Especificaciones (opcional)'), findsNothing);
+      },
+    );
+
+    testWidgets('bloquea un anticipo mayor a la suma de los productos', (
+      tester,
+    ) async {
+      await _abrirManualidad(tester);
+      await _tappingAgregarProducto(tester, nombre: 'Vaso', costo: '500');
+      await _tappingAgregarProducto(tester, nombre: 'Abanico', costo: '200');
+      await tester.ensureVisible(campo('Anticipo (opcional)'));
+      await tester.enterText(campo('Anticipo (opcional)'), '800');
+      await tester.pumpAndSettle();
+
+      await _tappingGuardar(tester, 'Guardar');
+
+      expect(
+        find.text('El anticipo no puede superar el costo (\$700.00)'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('un producto más barato revalida el anticipo', (tester) async {
+      await _abrirManualidad(tester);
+      await _tappingAgregarProducto(tester, costo: '500');
+      await tester.ensureVisible(campo('Anticipo (opcional)'));
+      await tester.enterText(campo('Anticipo (opcional)'), '800');
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('El anticipo no puede superar el costo (\$500.00)'),
+        findsOneWidget,
+      );
+
+      await _tappingAgregarProducto(tester, nombre: 'Abanico', costo: '200');
+
+      expect(
+        find.text('El anticipo no puede superar el costo (\$700.00)'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('El anticipo no puede superar el costo (\$500.00)'),
+        findsNothing,
+      );
+    });
+
+    testWidgets('suma los costos de todos los productos', (tester) async {
+      await _abrirManualidad(tester);
+      await _tappingAgregarProducto(tester, nombre: 'Vaso', costo: '500');
+      await _tappingAgregarProducto(tester, nombre: 'Abanico', costo: '200');
+
+      expect(find.text('\$700.00'), findsOneWidget);
+    });
+
+    testWidgets('un producto sin costo deja el total sin definir', (
+      tester,
+    ) async {
+      await _abrirManualidad(tester);
+      await _tappingAgregarProducto(tester, nombre: 'Vaso', nota: 'Sin precio');
+
+      expect(find.text('Sin costo definido'), findsOneWidget);
+      expect(find.text('Sin costo'), findsOneWidget);
+      expect(find.text('Sin precio'), findsOneWidget);
+    });
+
+    testWidgets('quitar un producto recalcula el costo total', (tester) async {
+      await _abrirManualidad(tester);
+      await _tappingAgregarProducto(tester, nombre: 'Vaso', costo: '500');
+      await _tappingAgregarProducto(tester, nombre: 'Abanico', costo: '200');
+
+      await tester.ensureVisible(find.byTooltip('Quitar producto').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Quitar producto').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('\$200.00'), findsNWidgets(2));
+      expect(find.text('Abanico'), findsOneWidget);
+      expect(find.text('Vaso'), findsNothing);
+    });
+
+    testWidgets('exige costo de un producto cuando el trabajo va pagado', (
+      tester,
+    ) async {
+      final resultado = await _crearManualidad(tester, (tester) async {
+        await tester.enterText(campo('Cliente'), 'Ana');
+        await tester.enterText(campo('Teléfono'), '555');
+        await tester.ensureVisible(find.byType(Switch));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(Switch));
+        await tester.pumpAndSettle();
+        await _tappingAgregarProducto(
+          tester,
+          costo: '500',
+          costoObligatorio: true,
+        );
+      });
+
+      expect(resultado?.pagado, isTrue);
+      expect(resultado?.costo, 500);
+    });
+
+    testWidgets('un trabajo pagado sin costo no se guarda', (tester) async {
+      await _abrirManualidad(tester);
+      await tester.ensureVisible(find.byType(Switch));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+
+      await _tappingGuardar(tester, 'Guardar');
+
+      expect(
+        find.text('Ingresa el costo de al menos un producto'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Agrega al menos un producto al pedido'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('guarda el anticipo capturado en el alta', (tester) async {
+      final resultado = await _crearManualidad(tester, (tester) async {
+        await tester.enterText(campo('Cliente'), 'Ana');
+        await tester.enterText(campo('Teléfono'), '555');
+        await _tappingAgregarProducto(
+          tester,
+          nombre: 'Vaso',
+          costo: '500',
+          nota: 'Plata 925',
+        );
+        await tester.ensureVisible(campo('Anticipo (opcional)'));
+        await tester.enterText(campo('Anticipo (opcional)'), '200');
+        await tester.pumpAndSettle();
+      });
+
+      expect(resultado?.costo, 500);
+      expect(resultado?.anticipo, 200);
+      expect(resultado?.pagado, isFalse);
+      expect(resultado?.especificaciones, isEmpty);
+      expect(resultado?.productos, hasLength(1));
+      expect(resultado?.productos.first.nombre, 'Vaso');
+      expect(resultado?.productos.first.costo, 500);
+      expect(resultado?.productos.first.nota, 'Plata 925');
+      expect(resultado?.producto, 'Vaso');
+    });
+
+    testWidgets('guarda varios productos y resume el pedido', (tester) async {
+      final resultado = await _crearManualidad(tester, (tester) async {
+        await tester.enterText(campo('Cliente'), 'Ana');
+        await tester.enterText(campo('Teléfono'), '555');
+        await _tappingAgregarProducto(tester, nombre: 'Vaso', costo: '500');
+        await _tappingAgregarProducto(tester, nombre: 'Abanico', costo: '200');
+        await _tappingAgregarProducto(tester, nombre: 'Llavero');
+      });
+
+      expect(resultado?.costo, 700);
+      expect(resultado?.productos, hasLength(3));
+      expect(resultado?.producto, 'Vaso y 2 más');
+    });
+
+    testWidgets('no guarda anticipo en un trabajo marcado como pagado', (
+      tester,
+    ) async {
+      final resultado = await _crearManualidad(tester, (tester) async {
+        await tester.enterText(campo('Cliente'), 'Ana');
+        await tester.enterText(campo('Teléfono'), '555');
+        await _tappingAgregarProducto(tester, costo: '500');
+        await tester.ensureVisible(find.byType(Switch));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(Switch));
+        await tester.pumpAndSettle();
+      });
+
+      expect(resultado?.costo, 500);
+      expect(resultado?.pagado, isTrue);
+      expect(resultado?.anticipo, isNull);
+    });
+
+    testWidgets('marcar los campos vacíos no mueve el formulario', (
+      tester,
+    ) async {
+      await _abrirManualidad(tester);
+      final switchAntes = _posicion(tester, find.byType(SwitchListTile));
+      final botonAntes = _posicion(tester, find.byType(FilledButton));
+
+      await _tappingGuardar(tester, 'Guardar');
+
+      expect(find.text('Este campo es obligatorio'), findsNWidgets(2));
+      expect(
+        find.text('Agrega al menos un producto al pedido'),
+        findsOneWidget,
+      );
+      expect(
+        _posicion(tester, find.byType(SwitchListTile)),
+        moreOrLessEquals(switchAntes),
+      );
+      expect(
+        _posicion(tester, find.byType(FilledButton)),
+        moreOrLessEquals(botonAntes),
+      );
+    });
+  });
+
+  group('producto de manualidad', () {
+    testWidgets('exige el nombre del producto', (tester) async {
+      await _abrirProductoManualidad(tester);
+
+      await _tappingGuardar(tester, 'Guardar');
+
+      expect(find.text('Este campo es obligatorio'), findsOneWidget);
+    });
+
+    testWidgets('guarda nombre, costo y nota', (tester) async {
+      ProductoManualidad? resultado;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  resultado = await Navigator.push<ProductoManualidad>(
+                    context,
+                    MaterialPageRoute<ProductoManualidad>(
+                      builder: (context) => const ProductoManualidadScreen(),
+                    ),
+                  );
+                },
+                child: const Text('abrir'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('abrir'));
+      await tester.pumpAndSettle();
+      await tester.enterText(campo('Nombre del producto'), 'Pulsera de plata');
+      await tester.enterText(campo('Costo (opcional)'), '1500.50');
+      await tester.enterText(campo('Nota (opcional)'), 'Grabado al revés');
+      await tester.pumpAndSettle();
+
+      await _tappingGuardar(tester, 'Guardar');
+
+      expect(resultado?.nombre, 'Pulsera de plata');
+      expect(resultado?.costo, 1500.5);
+      expect(resultado?.nota, 'Grabado al revés');
+    });
+
+    testWidgets('exige el costo cuando el trabajo va pagado', (tester) async {
+      await _abrirProductoManualidad(tester, costoObligatorio: true);
+
+      await tester.enterText(campo('Nombre del producto'), 'Pulsera');
+      await tester.pumpAndSettle();
+      await _tappingGuardar(tester, 'Guardar');
+
+      expect(find.text('Ingresa el costo del producto'), findsOneWidget);
+      expect(find.text('Nuevo Producto'), findsOneWidget);
+    });
+
+    testWidgets('escribir un monto inválido no mueve el formulario', (
+      tester,
+    ) async {
+      await _abrirProductoManualidad(tester);
+      final botonAntes = _posicion(tester, find.byType(FilledButton));
+
+      await tester.enterText(campo('Costo (opcional)'), 'abc');
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Ingresa un número válido, por ejemplo 1500.50'),
+        findsOneWidget,
+      );
+      expect(
+        _posicion(tester, find.byType(FilledButton)),
+        moreOrLessEquals(botonAntes),
+      );
+    });
+
+    testWidgets('precarga el producto al editar', (tester) async {
+      await _abrirProductoManualidad(
+        tester,
+        producto: const ProductoManualidad(
+          nombre: 'Vaso',
+          costo: 120,
+          nota: 'Vidrio',
+        ),
+      );
+
+      expect(find.text('Editar Producto'), findsOneWidget);
+      expect(find.text('Vidrio'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextFormField>(campo('Nombre del producto'))
+            .controller
+            ?.text,
+        'Vaso',
+      );
     });
   });
 

@@ -216,16 +216,6 @@ class _NuevoPedidoProductoScreenState extends State<NuevoPedidoProductoScreen>
               ),
               const SizedBox(height: 16),
               TextFormField(
-                key: _costoKey,
-                controller: _costoController,
-                validator: _validarCosto,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: _decoration('Costo (opcional)', Icons.attach_money),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
                 key: _anticipoKey,
                 controller: _anticipoController,
                 validator: _validarAnticipo,
@@ -236,6 +226,16 @@ class _NuevoPedidoProductoScreenState extends State<NuevoPedidoProductoScreen>
                   'Anticipo (opcional)',
                   Icons.payments_outlined,
                 ),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                key: _costoKey,
+                controller: _costoController,
+                validator: _validarCosto,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: _decoration('Costo (opcional)', Icons.attach_money),
               ),
               const SizedBox(height: 16),
               TextFormField(
