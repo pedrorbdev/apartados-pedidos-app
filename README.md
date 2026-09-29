@@ -31,7 +31,7 @@
 
 2. Pedidos de Manualidades
 
-- Gestión de trabajos personalizados que requieren mayor nivel de detalle, referencias visuales y control de producción.Campos adicionales: Campo de texto amplio para especificaciones del cliente e integración con Supabase Storage para adjuntar una imagen de referencia.Lógica financiera: Permite registrar el pedido como "pagado" desde su creación. El costo puede modificarse en cualquier momento siempre y cuando no esté marcado como totalmente pagado. El anticipo es un monto opcional que se captura junto al costo y nunca puede superarlo; si no hay costo definido no hay tope. Cuando el trabajo se registra como pagado el anticipo no aplica y se omite. Varios productos pueden ir en un mismo ticket solo si comparten la misma fecha de entrega. Cada producto captura su nombre, su costo opcional y una nota, y el costo del pedido es la suma de los costos de sus productos; si ningún producto define costo, el total queda indefinido y el anticipo no tiene tope.Flujo de estados:Pendiente -> Completado (Producción terminada) -> Entregado (Entregado al cliente).Retrasado (Automático si se supera la fecha de entrega y no está "Entregado").Cancelado.
+- Gestión de trabajos personalizados que requieren mayor nivel de detalle, referencias visuales y control de producción.Campos requeridos: Cliente, teléfono, fecha de entrega y al menos un producto del trabajo. Opcionales: imágenes de referencia (varias, desde la galería o la cámara) y un anticipo.Campos por producto: nombre (requerido), costo (opcional) y nota (texto libre multilínea, opcional). El pedido no pide un producto ni un costo propios: el nombre que se muestra en el listado y el total se derivan de sus productos.Lógica financiera: Permite registrar el pedido como "pagado" desde su creación. El costo del pedido es la suma de los costos de sus productos y puede ajustarse en cualquier momento siempre y cuando el trabajo no esté marcado como totalmente pagado. El anticipo es un monto opcional que nunca puede superar ese costo; si no hay costo definido no hay tope. Cuando el trabajo se registra como pagado el anticipo no aplica y se omite. Varios productos pueden ir en un mismo ticket solo si comparten la misma fecha de entrega; si ningún producto define costo, el total del pedido queda indefinido.Flujo de estados:Pendiente -> Completado (Producción terminada) -> Entregado (Entregado al cliente).Retrasado (Automático si se supera la fecha de entrega y no está "Entregado").Cancelado.
 
 3. Módulo de Apartados
 
@@ -45,7 +45,7 @@
 
 ## Confirmación de Cambios Sin Guardar
 
-- Toda pantalla que capture o permita modificar información susceptible de perderse (alta de pedido, alta de abono y edición del detalle de un pedido) debe confirmar la salida cuando existan cambios sin guardar.
+- Toda pantalla que capture o permita modificar información susceptible de perderse (alta de pedido, alta de abono, edición del detalle de un pedido, alta de pedido de manualidad y alta o edición de un producto de manualidad) debe confirmar la salida cuando existan cambios sin guardar.
 
 - El bloqueo aplica tanto al botón de retroceso del AppBar como al gesto o botón de retroceso del sistema. Si no hay cambios pendientes, la pantalla se cierra sin intervención del usuario.
 
