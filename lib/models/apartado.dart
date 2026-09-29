@@ -48,6 +48,28 @@ class Apartado {
     this.abonos = const [],
   });
 
+  // id, creadoPor y fechaCreacion quedan fuera: son de auditoría y el id es la
+  // clave con la que el listado reemplaza el registro cuando el detalle
+  // devuelve uno nuevo. No hace falta centinela porque ningún campo es anulable.
+  Apartado copyWith({
+    String? cliente,
+    String? telefono,
+    DateTime? vencimiento,
+    List<ProductoApartado>? productos,
+    List<Abono>? abonos,
+  }) {
+    return Apartado(
+      id: id,
+      cliente: cliente ?? this.cliente,
+      creadoPor: creadoPor,
+      fechaCreacion: fechaCreacion,
+      vencimiento: vencimiento ?? this.vencimiento,
+      telefono: telefono ?? this.telefono,
+      productos: productos ?? this.productos,
+      abonos: abonos ?? this.abonos,
+    );
+  }
+
   static double redondearMonto(double monto) =>
       (monto * 100).roundToDouble() / 100;
 

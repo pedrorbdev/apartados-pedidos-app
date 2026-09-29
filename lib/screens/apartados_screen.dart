@@ -4,6 +4,7 @@ import '../data/mock_apartados.dart';
 import '../models/apartado.dart';
 import '../theme/app_colors.dart';
 import '../widgets/validacion_pedido.dart';
+import 'apartado_detalle_screen.dart';
 import 'nuevo_apartado_screen.dart';
 
 class ApartadosScreen extends StatefulWidget {
@@ -44,6 +45,27 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
 
       return coincideCliente && coincideEstado && coincideFecha;
     }).toList();
+  }
+
+  Future<void> _abrirDetalle(Apartado apartado) async {
+    final id = apartado.id;
+    final resultado = await Navigator.push<Apartado>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ApartadoDetalleScreen(apartado: apartado),
+      ),
+    );
+    if (resultado == null) {
+      return;
+    }
+    if (!context.mounted) {
+      return;
+    }
+    final indice = mockApartados.indexWhere((a) => a.id == id);
+    if (indice < 0) {
+      return;
+    }
+    setState(() => mockApartados[indice] = resultado);
   }
 
   Future<void> _seleccionarRangoFechas() async {
@@ -163,8 +185,10 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
                 : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                     itemCount: apartados.length,
-                    itemBuilder: (context, index) =>
-                        _ApartadoCard(apartado: apartados[index]),
+                    itemBuilder: (context, index) => _ApartadoCard(
+                      apartado: apartados[index],
+                      onTap: _abrirDetalle,
+                    ),
                   ),
           ),
         ],
@@ -227,72 +251,77 @@ class _EmptyState extends StatelessWidget {
 }
 
 class _ApartadoCard extends StatelessWidget {
-  const _ApartadoCard({required this.apartado});
+  const _ApartadoCard({required this.apartado, required this.onTap});
 
   final Apartado apartado;
+  final ValueChanged<Apartado> onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    apartado.cliente,
-                    style: const TextStyle(
-                      color: AppColors.text,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
+    return InkWell(
+      onTap: () => onTap(apartado),
+      borderRadius: BorderRadius.circular(12),
+      child: Card(
+        elevation: 0,
+        color: Colors.white,
+        margin: const EdgeInsets.only(bottom: 12),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      apartado.cliente,
+                      style: const TextStyle(
+                        color: AppColors.text,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
                     ),
                   ),
-                ),
-                _EstadoChip(estado: apartado.estado),
-              ],
-            ),
-            if (apartado.resumenProductos.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                apartado.resumenProductos,
-                style: const TextStyle(color: AppColors.text),
+                  _EstadoChip(estado: apartado.estado),
+                ],
               ),
-            ],
-            const SizedBox(height: 8),
-            Text(
-              'Registrado por ${apartado.creadoPor}',
-              style: const TextStyle(color: AppColors.text),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Vencimiento: ${formatearFecha(apartado.vencimiento)}',
-              style: const TextStyle(color: AppColors.text),
-            ),
-            const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
+              if (apartado.resumenProductos.isNotEmpty) ...[
+                const SizedBox(height: 8),
                 Text(
-                  'Total: ${formatearMonto(apartado.total)}',
+                  apartado.resumenProductos,
                   style: const TextStyle(color: AppColors.text),
                 ),
-                Text(
-                  'Saldo: ${formatearMonto(apartado.saldo)}',
-                  style: const TextStyle(
-                    color: AppColors.text,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
               ],
-            ),
-          ],
+              const SizedBox(height: 8),
+              Text(
+                'Registrado por ${apartado.creadoPor}',
+                style: const TextStyle(color: AppColors.text),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Vencimiento: ${formatearFecha(apartado.vencimiento)}',
+                style: const TextStyle(color: AppColors.text),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Total: ${formatearMonto(apartado.total)}',
+                    style: const TextStyle(color: AppColors.text),
+                  ),
+                  Text(
+                    'Saldo: ${formatearMonto(apartado.saldo)}',
+                    style: const TextStyle(
+                      color: AppColors.text,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -11,6 +11,7 @@ import 'package:pedidos_apartados_app/models/pedido_producto.dart';
 import 'package:pedidos_apartados_app/models/producto_apartado.dart';
 import 'package:pedidos_apartados_app/models/producto_manualidad.dart';
 import 'package:pedidos_apartados_app/screens/abono_pedido_screen.dart';
+import 'package:pedidos_apartados_app/screens/apartado_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/apartados_screen.dart';
 import 'package:pedidos_apartados_app/screens/manualidad_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/manualidades_screen.dart';
@@ -21,6 +22,7 @@ import 'package:pedidos_apartados_app/screens/pedido_producto_detalle_screen.dar
 import 'package:pedidos_apartados_app/screens/pedidos_productos_screen.dart';
 import 'package:pedidos_apartados_app/screens/producto_apartado_screen.dart';
 import 'package:pedidos_apartados_app/screens/producto_manualidad_screen.dart';
+import 'package:pedidos_apartados_app/theme/app_colors.dart';
 import 'package:pedidos_apartados_app/widgets/validacion_pedido.dart';
 
 final pedidoConSaldo = mockPedidosProductos.firstWhere(
@@ -50,6 +52,17 @@ Apartado apartadoConProductos(
   vencimiento: vencimiento ?? DateTime.now().add(const Duration(days: 30)),
   productos: productos,
   abonos: abonos,
+);
+
+Apartado apartadoAuditado() => Apartado(
+  id: 'A-001',
+  cliente: 'Ana',
+  creadoPor: 'Vendedor',
+  fechaCreacion: DateTime(2026, 9, 18),
+  vencimiento: DateTime(2026, 11, 18),
+  telefono: '555',
+  productos: const [ProductoApartado(nombre: 'Licuadora', costo: 1200)],
+  abonos: [Abono(fecha: DateTime(2026, 9, 20), monto: 400)],
 );
 
 Manualidad manualidadConFecha(DateTime fecha) => Manualidad(
@@ -265,6 +278,39 @@ Future<Manualidad? Function()> _abrirDetalleManualidad(
                 MaterialPageRoute<Manualidad>(
                   builder: (context) =>
                       ManualidadDetalleScreen(manualidad: manualidad),
+                ),
+              );
+            },
+            child: const Text('abrir'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('abrir'));
+  await tester.pumpAndSettle();
+  return () => resultado;
+}
+
+Future<Apartado? Function()> _abrirDetalleApartado(
+  WidgetTester tester,
+  Apartado apartado,
+) async {
+  Apartado? resultado;
+  tester.view.physicalSize = const Size(900, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () async {
+              resultado = await Navigator.push<Apartado>(
+                context,
+                MaterialPageRoute<Apartado>(
+                  builder: (context) =>
+                      ApartadoDetalleScreen(apartado: apartado),
                 ),
               );
             },
@@ -500,6 +546,32 @@ void main() {
         ]).resumenProductos,
         'Vaso y 2 más',
       );
+    });
+
+    test('el copyWith del apartado solo cambia lo que recibe', () {
+      final original = apartadoAuditado();
+
+      final copia = original.copyWith(cliente: 'Ana Ruiz');
+
+      expect(copia.cliente, 'Ana Ruiz');
+      expect(copia.telefono, original.telefono);
+      expect(copia.vencimiento, original.vencimiento);
+      expect(copia.productos, original.productos);
+      expect(copia.abonos, original.abonos);
+    });
+
+    test('el copyWith del apartado conserva id y auditoría', () {
+      final copia = apartadoAuditado().copyWith(
+        cliente: 'Ana Ruiz',
+        telefono: '666',
+        vencimiento: DateTime(2027, 1, 18),
+        productos: const [ProductoApartado(nombre: 'Licuadora', costo: 900)],
+        abonos: [Abono(fecha: DateTime(2026, 10, 1), monto: 900)],
+      );
+
+      expect(copia.id, 'A-001');
+      expect(copia.creadoPor, 'Vendedor');
+      expect(copia.fechaCreacion, DateTime(2026, 9, 18));
     });
   });
 
@@ -2260,6 +2332,545 @@ void main() {
       ]) {
         expect(find.text(cliente), findsOneWidget);
       }
+    });
+  });
+
+  group('detalle de apartado', () {
+    var originales = <Apartado>[];
+    setUp(() => originales = List<Apartado>.from(mockApartados));
+    tearDown(() {
+      mockApartados
+        ..clear()
+        ..addAll(originales);
+    });
+
+    DateTime hoy() {
+      final ahora = DateTime.now();
+      return DateTime(ahora.year, ahora.month, ahora.day);
+    }
+
+    // 1000 + 200 = 1200, abonado 400, saldo 800.
+    Apartado conSaldo() => Apartado(
+      id: 'A-900',
+      cliente: 'Cliente de prueba',
+      creadoPor: 'Vendedor',
+      fechaCreacion: DateTime(2026, 1, 15),
+      vencimiento: DateTime(2027, 3, 15),
+      telefono: '+52 55 0000 0000',
+      productos: const [
+        ProductoApartado(nombre: 'Licuadora', costo: 1000),
+        ProductoApartado(nombre: 'Vaso', costo: 200, nota: 'Con tapa'),
+      ],
+      abonos: [Abono(fecha: DateTime(2026, 2, 10), monto: 400)],
+    );
+
+    Apartado conUnProducto() => conSaldo().copyWith(
+      productos: const [ProductoApartado(nombre: 'Licuadora', costo: 1200)],
+      abonos: const [],
+    );
+
+    Finder chip(String estado) =>
+        find.descendant(of: find.byType(AppBar), matching: find.text(estado));
+
+    testWidgets('la card del listado abre el detalle con su información', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(900, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MaterialApp(home: ApartadosScreen()));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Rosa Méndez'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rosa Méndez'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Detalle del apartado'), findsOneWidget);
+      expect(find.text('Licuadora y 2 más'), findsOneWidget);
+      expect(find.text('Registrado por: María López'), findsOneWidget);
+      expect(find.text('A-001 · Creado el 18/09/2026'), findsOneWidget);
+
+      final cabecera = find.ancestor(
+        of: find.text('Registrado por: María López'),
+        matching: find.byType(Card),
+      );
+      expect(
+        find.descendant(of: cabecera, matching: find.text('+52 55 1122 3344')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('el resumen financiero muestra total, abonado y saldo', (
+      tester,
+    ) async {
+      await _abrirDetalleApartado(tester, conSaldo());
+
+      expect(find.text('Resumen financiero'), findsOneWidget);
+      expect(find.text('Total'), findsOneWidget);
+      expect(find.text('Total abonado'), findsOneWidget);
+      expect(find.text('Saldo pendiente'), findsOneWidget);
+      expect(find.text('\$1200.00'), findsWidgets);
+      expect(find.text('\$400.00'), findsWidgets);
+      expect(find.text('\$800.00'), findsOneWidget);
+      expect(chip('Activo'), findsOneWidget);
+
+      final cabecera = find.ancestor(
+        of: find.text('Registrado por: Vendedor'),
+        matching: find.byType(Card),
+      );
+      expect(
+        find.descendant(of: cabecera, matching: find.text('Cliente de prueba')),
+        findsOneWidget,
+      );
+      expect(find.text('Licuadora y 1 más'), findsOneWidget);
+      expect(find.text('Con tapa'), findsOneWidget);
+    });
+
+    testWidgets('un apartado activo no muestra aviso de estado', (
+      tester,
+    ) async {
+      await _abrirDetalleApartado(tester, conSaldo());
+
+      expect(chip('Activo'), findsOneWidget);
+      expect(find.text('El apartado está liquidado.'), findsNothing);
+      expect(find.textContaining('Venció el'), findsNothing);
+      expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
+      expect(find.byIcon(Icons.check_circle_outline), findsNothing);
+    });
+
+    testWidgets('un apartado retrasado nombra la fecha de vencimiento', (
+      tester,
+    ) async {
+      await _abrirDetalleApartado(
+        tester,
+        conSaldo().copyWith(vencimiento: DateTime(2026, 1, 15)),
+      );
+
+      const aviso = 'Venció el 15/01/2026 y todavía tiene saldo pendiente.';
+      expect(chip('Retrasado'), findsOneWidget);
+      expect(find.text(aviso), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.text(aviso)).style?.color,
+        AppColors.alert,
+      );
+      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+    });
+
+    testWidgets('un apartado liquidado avisa y ya no admite abonos', (
+      tester,
+    ) async {
+      await _abrirDetalleApartado(
+        tester,
+        conSaldo().copyWith(
+          abonos: [Abono(fecha: DateTime(2026, 2, 10), monto: 1200)],
+        ),
+      );
+
+      expect(chip('Liquidado'), findsOneWidget);
+      expect(find.text('Estado de cuenta'), findsOneWidget);
+      expect(find.text('Saldo pendiente'), findsNothing);
+      expect(find.text('\$0.00'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.text('El apartado está liquidado.'))
+            .style
+            ?.color,
+        AppColors.primary,
+      );
+      expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
+      expect(find.text('Agregar abono'), findsNothing);
+      expect(find.byTooltip('Eliminar abono'), findsOneWidget);
+    });
+
+    testWidgets('un apartado sin abonos avisa que no hay ninguno', (
+      tester,
+    ) async {
+      await _abrirDetalleApartado(tester, conUnProducto());
+
+      expect(find.text('Abonos (0)'), findsOneWidget);
+      expect(find.text('Sin abonos registrados'), findsOneWidget);
+      expect(find.text('Agregar abono'), findsOneWidget);
+    });
+
+    testWidgets('el saldo baja exactamente por el monto de cada abono', (
+      tester,
+    ) async {
+      await _abrirDetalleApartado(tester, conSaldo());
+
+      expect(find.text('\$1200.00'), findsWidgets);
+      expect(find.text('\$400.00'), findsWidgets);
+      expect(find.text('\$800.00'), findsOneWidget);
+
+      await _tappingGuardar(tester, 'Agregar abono');
+      await tester.enterText(campo('Monto'), '100');
+      await tester.pumpAndSettle();
+      await _tappingGuardar(tester, 'Guardar');
+
+      expect(find.text('Abonos (2)'), findsOneWidget);
+      expect(find.text(formatearFecha(DateTime.now())), findsOneWidget);
+      expect(find.text('\$100.00'), findsWidgets);
+      expect(find.text('\$700.00'), findsOneWidget);
+    });
+
+    testWidgets('agregar abono abre el formulario con el saldo pendiente', (
+      tester,
+    ) async {
+      await _abrirDetalleApartado(tester, conSaldo());
+      await _tappingGuardar(tester, 'Agregar abono');
+
+      expect(find.text('Nuevo Abono'), findsOneWidget);
+      expect(find.text('Saldo pendiente: \$800.00'), findsOneWidget);
+
+      final fecha = tester.widget<TextField>(
+        find.descendant(
+          of: campo('Fecha del abono'),
+          matching: find.byType(TextField),
+        ),
+      );
+      expect(fecha.controller?.text, formatearFecha(DateTime.now()));
+    });
+
+    testWidgets('rechaza un abono mayor al saldo pendiente', (tester) async {
+      await _abrirDetalleApartado(tester, conSaldo());
+      await _tappingGuardar(tester, 'Agregar abono');
+
+      await tester.enterText(campo('Monto'), '10000');
+      await tester.pumpAndSettle();
+      await _tappingGuardar(tester, 'Guardar');
+
+      expect(
+        find.text('El abono no puede ser mayor al saldo pendiente (\$800.00)'),
+        findsOneWidget,
+      );
+      expect(find.text('Nuevo Abono'), findsOneWidget);
+    });
+
+    testWidgets('ordena los abonos de la más reciente a la más antigua', (
+      tester,
+    ) async {
+      await _abrirDetalleApartado(
+        tester,
+        conSaldo().copyWith(
+          abonos: [
+            Abono(fecha: DateTime(2026, 3, 10), monto: 100),
+            Abono(fecha: DateTime(2026, 8, 5), monto: 50),
+          ],
+        ),
+      );
+
+      expect(
+        _posicion(tester, find.text('05/08/2026')),
+        lessThan(_posicion(tester, find.text('10/03/2026'))),
+      );
+    });
+
+    testWidgets('eliminar un abono pide confirmación y devuelve el saldo', (
+      tester,
+    ) async {
+      await _abrirDetalleApartado(tester, conSaldo());
+
+      await tester.ensureVisible(find.byTooltip('Eliminar abono'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Eliminar abono'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('¿Eliminar este abono?'), findsOneWidget);
+      expect(
+        find.text('Se eliminará el abono de \$400.00 del 10/02/2026.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Sí, eliminar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Abonos (0)'), findsOneWidget);
+      expect(find.text('Sin abonos registrados'), findsOneWidget);
+      expect(find.text('\$1200.00'), findsWidgets);
+      expect(find.text('\$0.00'), findsOneWidget);
+      expect(chip('Activo'), findsOneWidget);
+    });
+
+    testWidgets('el chip se recalcula al cubrir el saldo y al deshacerlo', (
+      tester,
+    ) async {
+      await _abrirDetalleApartado(tester, conSaldo());
+
+      await _tappingGuardar(tester, 'Agregar abono');
+      await tester.enterText(campo('Monto'), '800');
+      await tester.pumpAndSettle();
+      await _tappingGuardar(tester, 'Guardar');
+
+      expect(chip('Liquidado'), findsOneWidget);
+      expect(find.text('El apartado está liquidado.'), findsOneWidget);
+      expect(find.text('Agregar abono'), findsNothing);
+      expect(find.byTooltip('Eliminar abono'), findsNWidgets(2));
+
+      await tester.ensureVisible(find.byTooltip('Eliminar abono').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Eliminar abono').first);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Se eliminará el abono de \$800.00 '
+          'del ${formatearFecha(DateTime.now())}.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Sí, eliminar'));
+      await tester.pumpAndSettle();
+
+      expect(chip('Activo'), findsOneWidget);
+      expect(find.text('El apartado está liquidado.'), findsNothing);
+      expect(find.text('Agregar abono'), findsOneWidget);
+    });
+
+    testWidgets('agregar un producto recalcula el resumen y el total', (
+      tester,
+    ) async {
+      await _abrirDetalleApartado(tester, conSaldo());
+
+      await _tappingAgregarProductoApartado(
+        tester,
+        nombre: 'Maceta',
+        costo: '300',
+      );
+
+      expect(find.text('Licuadora y 2 más'), findsOneWidget);
+      expect(find.text('\$1500.00'), findsWidgets);
+      expect(find.text('\$1100.00'), findsOneWidget);
+    });
+
+    testWidgets('editar un producto recalcula la barra de total al momento', (
+      tester,
+    ) async {
+      await _abrirDetalleApartado(tester, conSaldo());
+
+      final tarjeta = find.byKey(const ValueKey('producto-0-Licuadora'));
+      await tester.ensureVisible(tarjeta);
+      await tester.pumpAndSettle();
+      await tester.tap(tarjeta);
+      await tester.pumpAndSettle();
+      await tester.enterText(campo('Costo'), '1500');
+      await tester.pumpAndSettle();
+      await _tappingGuardar(tester, 'Guardar');
+
+      expect(find.text('\$1700.00'), findsWidgets);
+      expect(find.text('\$1300.00'), findsOneWidget);
+      expect(find.text('Licuadora y 1 más'), findsOneWidget);
+    });
+
+    testWidgets(
+      'quitar el último producto impide guardar sin mover el bloque',
+      (tester) async {
+        final salida = await _abrirDetalleApartado(tester, conUnProducto());
+
+        await tester.ensureVisible(find.byTooltip('Quitar producto'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Quitar producto'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text(
+            'Puedes agregar varios productos, cada uno con su costo y su nota.',
+          ),
+          findsOneWidget,
+        );
+
+        final botonAntes = _posicion(tester, find.byType(FilledButton));
+        await _tappingGuardar(tester, 'Guardar cambios');
+
+        expect(
+          find.text('Agrega al menos un producto al apartado'),
+          findsOneWidget,
+        );
+        expect(find.text('Detalle del apartado'), findsOneWidget);
+        expect(salida(), isNull);
+        expect(
+          _posicion(tester, find.byType(FilledButton)),
+          moreOrLessEquals(botonAntes),
+        );
+      },
+    );
+
+    testWidgets('bajar el total por debajo de lo abonado no deja guardar', (
+      tester,
+    ) async {
+      final salida = await _abrirDetalleApartado(tester, conSaldo());
+
+      final tarjeta = find.byKey(const ValueKey('producto-0-Licuadora'));
+      await tester.ensureVisible(tarjeta);
+      await tester.pumpAndSettle();
+      await tester.tap(tarjeta);
+      await tester.pumpAndSettle();
+      await tester.enterText(campo('Costo'), '100');
+      await tester.pumpAndSettle();
+      await _tappingGuardar(tester, 'Guardar');
+
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(find.text('El costo no cubre lo ya pagado'), findsOneWidget);
+      expect(
+        find.text(
+          'El costo no puede ser menor a lo ya pagado (\$400.00), '
+          'el saldo quedaría negativo',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Detalle del apartado'), findsOneWidget);
+      expect(salida(), isNull);
+    });
+
+    testWidgets('guardar con el cliente y el teléfono vacíos no cierra', (
+      tester,
+    ) async {
+      final salida = await _abrirDetalleApartado(tester, conSaldo());
+
+      await tester.enterText(campo('Cliente'), '');
+      await tester.enterText(campo('Teléfono'), '');
+      await tester.pumpAndSettle();
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(find.text('Este campo es obligatorio'), findsNWidgets(2));
+      expect(
+        find.text('Revisa los campos marcados antes de guardar'),
+        findsOneWidget,
+      );
+      expect(find.text('Detalle del apartado'), findsOneWidget);
+      expect(salida(), isNull);
+    });
+
+    testWidgets('el date picker no ofrece fechas anteriores a la creación', (
+      tester,
+    ) async {
+      final nuevo = hoy().add(const Duration(days: 2));
+      await _abrirDetalleApartado(
+        tester,
+        conUnProducto().copyWith(vencimiento: nuevo),
+      );
+
+      await tester.tap(find.text(formatearFecha(nuevo)));
+      await tester.pumpAndSettle();
+
+      final picker = tester.widget<CalendarDatePicker>(
+        find.byType(CalendarDatePicker),
+      );
+      expect(picker.firstDate, DateTime(2026, 1, 15));
+      expect(picker.lastDate, DateTime(2030));
+    });
+
+    testWidgets('corregir el vencimiento recalcula el estado en la pantalla', (
+      tester,
+    ) async {
+      final vencido = hoy().subtract(const Duration(days: 2));
+      final mesSiguiente = DateTime(hoy().year, hoy().month + 1, 1);
+      final salida = await _abrirDetalleApartado(
+        tester,
+        conUnProducto().copyWith(vencimiento: vencido),
+      );
+
+      expect(chip('Retrasado'), findsOneWidget);
+      expect(
+        find.text(
+          'Venció el ${formatearFecha(vencido)} y todavía tiene saldo pendiente.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text(formatearFecha(vencido)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.chevron_right));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(chip('Activo'), findsOneWidget);
+      expect(find.textContaining('Venció el'), findsNothing);
+      expect(find.text(formatearFecha(mesSiguiente)), findsOneWidget);
+
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(salida()?.vencimiento, mesSiguiente);
+      expect(salida()?.estado, ApartadoEstado.activo);
+    });
+
+    testWidgets('un registro inconsistente no rompe el date picker', (
+      tester,
+    ) async {
+      await _abrirDetalleApartado(
+        tester,
+        Apartado(
+          id: 'A-901',
+          cliente: 'Cliente de prueba',
+          creadoPor: 'Vendedor',
+          fechaCreacion: DateTime(2026, 5, 1),
+          vencimiento: DateTime(2026, 3, 1),
+          telefono: '555',
+          productos: const [ProductoApartado(nombre: 'Licuadora', costo: 1200)],
+        ),
+      );
+
+      await tester.tap(find.text('01/03/2026'));
+      await tester.pumpAndSettle();
+
+      final picker = tester.widget<CalendarDatePicker>(
+        find.byType(CalendarDatePicker),
+      );
+      expect(picker.firstDate, DateTime(2026, 3, 1));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('guardar devuelve el apartado actualizado sin preguntar', (
+      tester,
+    ) async {
+      final salida = await _abrirDetalleApartado(tester, conSaldo());
+
+      await tester.enterText(campo('Cliente'), 'Ana Actualizada');
+      await tester.pumpAndSettle();
+      await _tappingAgregarProductoApartado(
+        tester,
+        nombre: 'Maceta',
+        costo: '100',
+      );
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(find.text('Detalle del apartado'), findsNothing);
+      expect(salida()?.cliente, 'Ana Actualizada');
+      expect(salida()?.telefono, '+52 55 0000 0000');
+      expect(salida()?.resumenProductos, 'Licuadora y 2 más');
+      expect(salida()?.total, 1300);
+      expect(salida()?.saldo, 900);
+      expect(salida()?.id, 'A-900');
+      expect(salida()?.creadoPor, 'Vendedor');
+      expect(salida()?.fechaCreacion, DateTime(2026, 1, 15));
+    });
+
+    testWidgets('el guardado se refleja en el listado', (tester) async {
+      tester.view.physicalSize = const Size(900, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(const MaterialApp(home: ApartadosScreen()));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Sofía Herrera'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sofía Herrera'));
+      await tester.pumpAndSettle();
+
+      await _tappingAgregarProductoApartado(
+        tester,
+        nombre: 'Maceta',
+        costo: '100',
+      );
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(find.text('Sartén y 2 más'), findsOneWidget);
+      expect(find.text('Total: \$800.00'), findsOneWidget);
+      expect(find.text('Saldo: \$400.00'), findsOneWidget);
+      expect(mockApartados.firstWhere((a) => a.id == 'A-005').total, 800);
     });
   });
 
