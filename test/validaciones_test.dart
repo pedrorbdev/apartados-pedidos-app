@@ -328,6 +328,11 @@ Future<Apartado? Function()> _abrirDetalleApartado(
 double _posicion(WidgetTester tester, Finder finder) =>
     tester.getTopLeft(finder).dy;
 
+/// Distancia vertical entre dos campos. En las pantallas con scroll no sirve
+/// la posición absoluta: enfocar un campo lo trae a la vista y mueve todo.
+double _separacion(WidgetTester tester, Finder arriba, Finder abajo) =>
+    _posicion(tester, abajo) - _posicion(tester, arriba);
+
 void main() {
   group('modelo', () {
     test('el saldo se redondea y no queda negativo por residuos', () {
@@ -369,6 +374,55 @@ void main() {
       expect(limpio.costo, isNull);
       expect(limpio.nota, isNull);
       expect(limpio.telefono, isNull);
+    });
+
+    test('el saldo cubierto deja el pedido en estado pagado', () {
+      final pedido = pedidoConFecha(DateTime(2030)).copyWith(
+        costo: 100.0,
+        anticipo: 60.0,
+        abonos: [Abono(fecha: DateTime(2026, 3, 10), monto: 40.0)],
+      );
+      expect(pedido.saldo, 0);
+      expect(pedido.estaPagado, isTrue);
+      expect(pedido.estadoEfectivo, EstadoPedido.pagado);
+      expect(
+        pedido.estado,
+        EstadoPedido.pendiente,
+        reason: 'el pagado es derivado, no se guarda en el registro',
+      );
+    });
+
+    test('un saldo a favor del cliente también cuenta como pagado', () {
+      final pedido = pedidoConFecha(DateTime(2030))
+          .copyWith(costo: 100.0, anticipo: 150.0);
+      expect(pedido.estaPagado, isTrue);
+      expect(pedido.estadoEfectivo, EstadoPedido.pagado);
+    });
+
+    test('el pagado le gana al retraso por fecha', () {
+      final pedido = pedidoConFecha(DateTime(2014, 6, 1))
+          .copyWith(costo: 100.0, anticipo: 100.0);
+      expect(pedido.esPendienteVencido, isTrue);
+      expect(pedido.estadoEfectivo, EstadoPedido.pagado);
+    });
+
+    test('entregado y cancelado ganan sobre el pagado', () {
+      final liquidado = pedidoConFecha(DateTime(2030))
+          .copyWith(costo: 100.0, anticipo: 100.0);
+      expect(
+        liquidado.copyWith(estado: EstadoPedido.entregado).estadoEfectivo,
+        EstadoPedido.entregado,
+      );
+      expect(
+        liquidado.copyWith(estado: EstadoPedido.cancelado).estadoEfectivo,
+        EstadoPedido.cancelado,
+      );
+    });
+
+    test('sin costo definido nunca queda pagado', () {
+      final pedido = pedidoConFecha(DateTime(2030)).copyWith(anticipo: 50.0);
+      expect(pedido.estaPagado, isFalse);
+      expect(pedido.estadoEfectivo, EstadoPedido.pendiente);
     });
 
     test('el total de productos suma los costos sin residuos', () {
@@ -657,6 +711,45 @@ void main() {
       await _tappingGuardar(tester, 'Guardar');
 
       expect(resultado?.saldo, 0);
+    });
+
+    testWidgets('los errores no mueven los campos de abajo', (tester) async {
+      await _abrirNuevo(tester);
+      await tester.enterText(campo('Cliente'), 'a');
+      await tester.pumpAndSettle();
+      final telefonoAntes = _separacion(
+        tester,
+        campo('Cliente'),
+        campo('Teléfono'),
+      );
+      final botonAntes = _separacion(
+        tester,
+        campo('Cliente'),
+        find.byType(FilledButton),
+      );
+
+      await tester.enterText(campo('Cliente'), '');
+      await tester.enterText(campo('Costo (opcional)'), 'abc');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Este campo es obligatorio'), findsNWidgets(3));
+      expect(
+        find.text('Ingresa un número válido, por ejemplo 1500.50'),
+        findsOneWidget,
+      );
+      expect(
+        _separacion(tester, campo('Cliente'), campo('Teléfono')),
+        moreOrLessEquals(telefonoAntes),
+      );
+      expect(
+        _separacion(tester, campo('Cliente'), find.byType(FilledButton)),
+        moreOrLessEquals(botonAntes),
+      );
+      final error = find.text('Este campo es obligatorio').first;
+      expect(
+        DefaultTextStyle.of(tester.element(error)).style.color,
+        Theme.of(tester.element(error)).colorScheme.error,
+      );
     });
   });
 
@@ -1722,27 +1815,70 @@ void main() {
       expect(find.text('Nuevo Abono'), findsOneWidget);
     });
 
-    testWidgets('un pedido liquidado no admite más abonos', (tester) async {
+    testWidgets('un pedido con el saldo cubierto no ofrece agregar abono', (
+      tester,
+    ) async {
       await _abrirDetalle(tester, mockPedidosProductos.first);
+
+      expect(find.text('Pagado'), findsOneWidget);
+      expect(find.text('Agregar abono'), findsNothing);
+      expect(find.text('El pedido está pagado por completo.'), findsOneWidget);
+      expect(
+        validarAbonoContrahSaldo(valorMonto: '50', saldoDisponible: 0),
+        'Este pedido ya no admite abonos, su saldo está cubierto',
+      );
+    });
+
+    testWidgets('el abono que completa el saldo deja el pedido pagado', (
+      tester,
+    ) async {
+      await _abrirDetalle(tester, pedidoConSaldo);
+      expect(find.text('Pendiente'), findsOneWidget);
       await tester.ensureVisible(find.text('Agregar abono'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Agregar abono'));
       await tester.pumpAndSettle();
 
-      expect(
-        find.text('El pedido ya está liquidado, no admite más abonos.'),
-        findsOneWidget,
-      );
-
-      await tester.enterText(campo('Monto'), '50');
+      await tester.enterText(campo('Monto'), '600');
       await tester.pumpAndSettle();
       await _tappingGuardar(tester, 'Guardar');
 
       expect(
-        find.text('Este pedido ya no admite abonos, su saldo está cubierto'),
+        find.text(
+          'Abono de \$600.00 registrado. '
+          'El pedido quedó pagado por completo.',
+        ),
         findsOneWidget,
       );
-      expect(find.text('Nuevo Abono'), findsOneWidget);
+      expect(find.text('Pagado'), findsOneWidget);
+      expect(find.text('Estado de cuenta'), findsOneWidget);
+      expect(find.text('Saldo pendiente'), findsNothing);
+      expect(find.text('Agregar abono'), findsNothing);
+    });
+
+    testWidgets('eliminar el abono que completó el pago vuelve al estado', (
+      tester,
+    ) async {
+      final pagado = pedidoConFecha(DateTime(2030)).copyWith(
+        costo: 500.0,
+        anticipo: 100.0,
+        abonos: [Abono(fecha: DateTime(2026, 3, 10), monto: 400.0)],
+      );
+      await _abrirDetalle(tester, pagado);
+
+      expect(find.text('Pagado'), findsOneWidget);
+      expect(find.text('Agregar abono'), findsNothing);
+
+      await tester.ensureVisible(find.byTooltip('Eliminar abono'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Eliminar abono'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sí, eliminar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pendiente'), findsOneWidget);
+      expect(find.text('Saldo pendiente'), findsOneWidget);
+      expect(find.text('Agregar abono'), findsOneWidget);
     });
 
     testWidgets('explica el saldo a favor del cliente', (tester) async {
@@ -1767,6 +1903,39 @@ void main() {
 
       expect(find.text('Estado de cuenta'), findsOneWidget);
       expect(find.text('El pedido está pagado por completo.'), findsOneWidget);
+    });
+
+    testWidgets('los errores no mueven los botones de abajo', (tester) async {
+      await _abrirDetalle(tester, pedidoConSaldo);
+      final clienteAntes = _separacion(
+        tester,
+        campo('Cliente'),
+        campo('Costo (opcional)'),
+      );
+      final botonAntes = _separacion(
+        tester,
+        campo('Costo (opcional)'),
+        find.byType(FilledButton),
+      );
+
+      await tester.enterText(campo('Costo (opcional)'), '10');
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'El costo no puede ser menor a lo ya pagado (\$1200.00), '
+          'el saldo quedaría negativo',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        _separacion(tester, campo('Cliente'), campo('Costo (opcional)')),
+        moreOrLessEquals(clienteAntes),
+      );
+      expect(
+        _separacion(tester, campo('Costo (opcional)'), find.byType(FilledButton)),
+        moreOrLessEquals(botonAntes),
+      );
     });
   });
 
@@ -3012,6 +3181,25 @@ void main() {
 
       expect(find.text('Saldo pendiente: \$600.00'), findsOneWidget);
       expect(find.text('Pagado por completo'), findsOneWidget);
+    });
+
+    testWidgets('el chip Pagado filtra los pedidos con el saldo cubierto', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: PedidosProductosScreen()),
+      );
+      await tester.pumpAndSettle();
+
+      final chip = find.widgetWithText(ChoiceChip, 'Pagado');
+      await tester.ensureVisible(chip);
+      await tester.pumpAndSettle();
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Carlos Ramírez'), findsOneWidget);
+      expect(find.text('Ricardo Salas'), findsOneWidget);
+      expect(find.text('Laura Gómez'), findsNothing);
     });
   });
 

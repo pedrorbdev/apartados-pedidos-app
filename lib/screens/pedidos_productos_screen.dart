@@ -121,7 +121,7 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
                       children: [
                         _chipEstado(null, 'Todos'),
                         ...EstadoPedido.values.map(
-                          (e) => _chipEstado(e, _nombreEstado(e)),
+                          (e) => _chipEstado(e, e.label),
                         ),
                         IconButton(
                           onPressed: _seleccionarRango,
@@ -409,20 +409,15 @@ class _EstadoBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (pedido.estadoEfectivo) {
-      EstadoPedido.pendiente => AppColors.secondary,
-      EstadoPedido.retrasado => AppColors.alert,
-      EstadoPedido.entregado => AppColors.primary,
-      EstadoPedido.cancelado => AppColors.alert,
-    };
+    final estado = pedido.estadoEfectivo;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: color,
+        color: estado.color,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
-        _nombreEstado(pedido.estadoEfectivo),
+        estado.label,
         style: const TextStyle(
           color: Colors.white,
           fontSize: 12,
@@ -431,13 +426,4 @@ class _EstadoBadge extends StatelessWidget {
       ),
     );
   }
-}
-
-String _nombreEstado(EstadoPedido estado) {
-  return switch (estado) {
-    EstadoPedido.pendiente => 'Pendiente',
-    EstadoPedido.retrasado => 'Retrasado',
-    EstadoPedido.entregado => 'Entregado',
-    EstadoPedido.cancelado => 'Cancelado',
-  };
 }

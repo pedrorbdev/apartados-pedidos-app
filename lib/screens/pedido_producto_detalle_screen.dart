@@ -5,6 +5,7 @@ import '../models/abono.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
 import '../widgets/confirmar_salida.dart';
+import '../widgets/decoracion_campo.dart';
 import '../widgets/dialogo_confirmacion.dart';
 import '../widgets/validacion_pedido.dart';
 import 'abono_pedido_screen.dart';
@@ -68,6 +69,10 @@ class _PedidoProductoDetalleScreenState
       _fechaSolicitada != _fechaInicial ||
       _pedido.estado != _estadoInicial ||
       !listEquals(_abonosInicial, _pedido.abonos);
+
+  // Sin costo definido `topeAbono` es null y el pedido sigue admitiendo abonos;
+  // con el saldo cubierto el tope es 0 y no hay nada más que cobrar.
+  bool get _puedeAgregarAbono => !_pedido.esCerrado && _pedido.topeAbono != 0;
 
   void _alEditarCampos() {
     final modificados = _hayCamposModificados;
@@ -238,14 +243,25 @@ class _PedidoProductoDetalleScreenState
       );
       return;
     }
+    final estadoAntes = _pedido.estadoEfectivo;
     setState(
       () => _pedido = _pedido.copyWith(abonos: [..._pedido.abonos, abono]),
     );
+    final monto = formatearMonto(abono.monto);
+    final sePago =
+        estadoAntes != EstadoPedido.pagado &&
+        _pedido.estadoEfectivo == EstadoPedido.pagado;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('Abono de ${formatearMonto(abono.monto)} registrado'),
+          content: Text(
+            sePago
+                ? 'Abono de $monto registrado. '
+                      'El pedido quedó pagado por completo.'
+                : 'Abono de $monto registrado',
+          ),
+          backgroundColor: sePago ? AppColors.primary : null,
         ),
       );
   }
@@ -294,7 +310,7 @@ class _PedidoProductoDetalleScreenState
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
-            child: Center(child: _EstadoBadge(estado: _pedido.estado)),
+            child: Center(child: _EstadoBadge(estado: _pedido.estadoEfectivo)),
           ),
         ],
       ),
@@ -372,29 +388,32 @@ class _PedidoProductoDetalleScreenState
               const SizedBox(height: 16),
               _AbonosCard(
                 pedido: _pedido,
-                onAgregar: _pedido.esCerrado ? null : _agregarAbono,
+                onAgregar: _puedeAgregarAbono ? _agregarAbono : null,
                 onEliminar: _pedido.esCerrado ? null : _eliminarAbono,
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _clienteController,
                 validator: validarObligatorio,
+                errorBuilder: errorReservado,
                 textCapitalization: TextCapitalization.words,
-                decoration: _decoration('Cliente', Icons.person_outline),
+                decoration: decoracionCampo('Cliente', Icons.person_outline),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _telefonoController,
                 validator: validarObligatorio,
+                errorBuilder: errorReservado,
                 keyboardType: TextInputType.phone,
-                decoration: _decoration('Teléfono', Icons.phone_outlined),
+                decoration: decoracionCampo('Teléfono', Icons.phone_outlined),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _productoController,
                 validator: validarObligatorio,
+                errorBuilder: errorReservado,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: _decoration(
+                decoration: decoracionCampo(
                   'Producto',
                   Icons.shopping_bag_outlined,
                 ),
@@ -404,9 +423,10 @@ class _PedidoProductoDetalleScreenState
                 controller: _fechaController,
                 readOnly: true,
                 onTap: _seleccionarFecha,
-                decoration: _decoration(
+                decoration: decoracionCampo(
                   'Fecha solicitada',
                   Icons.calendar_today_outlined,
+                  reservaError: false,
                 ),
               ),
               const SizedBox(height: 16),
@@ -414,20 +434,25 @@ class _PedidoProductoDetalleScreenState
                 key: _costoKey,
                 controller: _costoController,
                 validator: _validarCosto,
+                errorBuilder: errorReservado,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: _decoration('Costo (opcional)', Icons.attach_money),
+                decoration: decoracionCampo(
+                  'Costo (opcional)',
+                  Icons.attach_money,
+                ),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 key: _anticipoKey,
                 controller: _anticipoController,
                 validator: _validarAnticipo,
+                errorBuilder: errorReservado,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: _decoration(
+                decoration: decoracionCampo(
                   'Anticipo (opcional)',
                   Icons.payments_outlined,
                 ),
@@ -437,9 +462,10 @@ class _PedidoProductoDetalleScreenState
                 controller: _notaController,
                 textCapitalization: TextCapitalization.sentences,
                 maxLines: 3,
-                decoration: _decoration(
+                decoration: decoracionCampo(
                   'Nota (opcional)',
                   Icons.notes_outlined,
+                  reservaError: false,
                 ),
               ),
               const SizedBox(height: 24),
@@ -482,19 +508,6 @@ class _PedidoProductoDetalleScreenState
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  InputDecoration _decoration(String label, IconData icon) {
-    return InputDecoration(
-      labelText: label,
-      prefixIcon: Icon(icon, color: AppColors.primary),
-      filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide.none,
       ),
     );
   }
@@ -795,20 +808,14 @@ class _EstadoBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (estado) {
-      EstadoPedido.pendiente => AppColors.secondary,
-      EstadoPedido.retrasado => AppColors.alert,
-      EstadoPedido.entregado => AppColors.primary,
-      EstadoPedido.cancelado => AppColors.alert,
-    };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: color,
+        color: estado.color,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
-        _nombreEstado(estado),
+        estado.label,
         style: const TextStyle(
           color: Colors.white,
           fontSize: 12,
@@ -817,13 +824,4 @@ class _EstadoBadge extends StatelessWidget {
       ),
     );
   }
-}
-
-String _nombreEstado(EstadoPedido estado) {
-  return switch (estado) {
-    EstadoPedido.pendiente => 'Pendiente',
-    EstadoPedido.retrasado => 'Retrasado',
-    EstadoPedido.entregado => 'Entregado',
-    EstadoPedido.cancelado => 'Cancelado',
-  };
 }
