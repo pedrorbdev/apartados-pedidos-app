@@ -47,13 +47,20 @@ class Manualidad {
   final EstadoManualidad estado;
   final String creadoPor;
   final DateTime createdAt;
+<<<<<<< HEAD
   final double? anticipo;
+=======
+  final double? costo;
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
   final String telefono;
   final String especificaciones;
   final bool pagado;
   final List<String> imagenes;
+<<<<<<< HEAD
   final List<ProductoManualidad> productos;
   final List<Abono> abonos;
+=======
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
 
   const Manualidad({
     required this.id,
@@ -63,13 +70,20 @@ class Manualidad {
     required this.estado,
     required this.creadoPor,
     required this.createdAt,
+<<<<<<< HEAD
     this.anticipo,
+=======
+    this.costo,
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
     this.telefono = '',
     this.especificaciones = '',
     this.pagado = false,
     this.imagenes = const [],
+<<<<<<< HEAD
     this.productos = const [],
     this.abonos = const [],
+=======
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
   });
 
   Manualidad copyWith({

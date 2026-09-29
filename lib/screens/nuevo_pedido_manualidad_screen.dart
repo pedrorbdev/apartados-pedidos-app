@@ -1,14 +1,25 @@
 import 'package:flutter/material.dart';
+<<<<<<< HEAD
+=======
+import 'package:image_picker/image_picker.dart';
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
 
 import '../data/mock_manualidades.dart';
 import '../data/usuario_demo.dart';
 import '../models/manualidad.dart';
+<<<<<<< HEAD
 import '../models/producto_manualidad.dart';
 import '../theme/app_colors.dart';
 import '../widgets/confirmar_salida.dart';
 import '../widgets/control_imagenes.dart';
 import '../widgets/validacion_pedido.dart';
 import 'producto_manualidad_screen.dart';
+=======
+import '../theme/app_colors.dart';
+import '../widgets/confirmar_salida.dart';
+import '../widgets/imagen_miniatura.dart';
+import '../widgets/validacion_pedido.dart';
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
 
 class NuevoPedidoManualidadScreen extends StatefulWidget {
   const NuevoPedidoManualidadScreen({super.key});
@@ -22,6 +33,7 @@ class _NuevoPedidoManualidadScreenState
     extends State<NuevoPedidoManualidadScreen>
     with ConfirmarSalida {
   final _formKey = GlobalKey<FormState>();
+<<<<<<< HEAD
   final _anticipoKey = GlobalKey<FormFieldState<String>>();
   final _productosKey = GlobalKey();
   final _clienteController = TextEditingController();
@@ -39,19 +51,43 @@ class _NuevoPedidoManualidadScreenState
   double? get _costoTotal => Manualidad.totalProductos(_productos);
 
   bool get _faltaCostoPagado => _pagado && (_costoTotal ?? 0) <= 0;
+=======
+  final _costoKey = GlobalKey<FormFieldState<String>>();
+  final _clienteController = TextEditingController();
+  final _telefonoController = TextEditingController();
+  final _productoController = TextEditingController();
+  final _especificacionesController = TextEditingController();
+  final _costoController = TextEditingController();
+  late final TextEditingController _fechaController;
+  late DateTime _fechaInicial;
+  late DateTime _fechaEntrega;
+  final _imagenes = <String>[];
+  final _picker = ImagePicker();
+  bool _pagado = false;
+  bool _conTexto = false;
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
 
   @override
   bool get hayCambios =>
       _conTexto ||
       _fechaEntrega != _fechaInicial ||
       _pagado ||
+<<<<<<< HEAD
       _productos.isNotEmpty ||
+=======
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
       _imagenes.isNotEmpty;
 
   List<TextEditingController> get _campos => [
     _clienteController,
     _telefonoController,
+<<<<<<< HEAD
     _anticipoController,
+=======
+    _productoController,
+    _especificacionesController,
+    _costoController,
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
   ];
 
   bool get _tieneTexto =>
@@ -68,6 +104,26 @@ class _NuevoPedidoManualidadScreenState
     for (final controller in _campos) {
       controller.addListener(_alEscribir);
     }
+<<<<<<< HEAD
+=======
+    _recuperarImagenesPerdidas();
+  }
+
+  Future<void> _recuperarImagenesPerdidas() async {
+    try {
+      final perdidas = await _picker.retrieveLostData();
+      if (perdidas.isEmpty || !mounted) {
+        return;
+      }
+      _agregarImagenes(perdidas.files ?? const []);
+    } on UnimplementedError catch (error) {
+      debugPrint(
+        'retrieveLostData no está soportado en esta plataforma: $error',
+      );
+    } on Exception catch (error) {
+      debugPrint('No se pudieron recuperar las imágenes: $error');
+    }
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
   }
 
   void _alEscribir() {
@@ -77,8 +133,11 @@ class _NuevoPedidoManualidadScreenState
     }
   }
 
+<<<<<<< HEAD
   void _revalidarAnticipo() => _anticipoKey.currentState?.validate();
 
+=======
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
   @override
   void dispose() {
     for (final controller in _campos) {
@@ -107,6 +166,7 @@ class _NuevoPedidoManualidadScreenState
 
   void _alternarPagado(bool valor) {
     setState(() => _pagado = valor);
+<<<<<<< HEAD
     _revalidarAnticipo();
   }
 
@@ -174,6 +234,107 @@ class _NuevoPedidoManualidadScreenState
         ),
       );
     return false;
+=======
+    _costoKey.currentState?.validate();
+  }
+
+  Future<void> _abrirOrigenImagenes() async {
+    final origen = await showModalBottomSheet<_OrigenImagen>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => const _HojaOrigenImagen(),
+    );
+    switch (origen) {
+      case _OrigenImagen.galeria:
+        await _elegirDeGaleria();
+      case _OrigenImagen.camara:
+        await _tomarFoto();
+      case null:
+        return;
+    }
+  }
+
+  Future<void> _elegirDeGaleria() async {
+    try {
+      final archivos = await _picker.pickMultiImage(
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+      _agregarImagenes(archivos);
+    } on Exception catch (error) {
+      _avisar('No se pudieron abrir las imágenes: $error');
+    }
+  }
+
+  Future<void> _tomarFoto() async {
+    try {
+      final archivo = await _picker.pickImage(
+        source: ImageSource.camera,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+      if (archivo != null) {
+        _agregarImagenes([archivo]);
+      }
+    } on Exception catch (error) {
+      _avisar('No se pudo tomar la foto: $error');
+    }
+  }
+
+  void _agregarImagenes(List<XFile> archivos) {
+    if (archivos.isEmpty || !mounted) {
+      return;
+    }
+    setState(() {
+      for (final archivo in archivos) {
+        final ruta = archivo.path;
+        if (!_imagenes.contains(ruta)) {
+          _imagenes.add(ruta);
+        }
+      }
+    });
+  }
+
+  void _quitarImagen(String ruta) {
+    setState(() => _imagenes.remove(ruta));
+  }
+
+  void _avisar(String mensaje) {
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(mensaje), backgroundColor: AppColors.alert),
+      );
+  }
+
+  String? _validarCosto(String? value) {
+    if (_pagado) {
+      final costo = parseMonto(value);
+      if (costo == null || costo == 0) {
+        return 'Ingresa el costo del trabajo';
+      }
+    }
+    return validarMontoOpcional(value);
+  }
+
+  bool _validarFormulario() {
+    final valido = _formKey.currentState?.validate() ?? false;
+    if (!valido) {
+      _desplazarAlPrimerError();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: const Text('Revisa los campos marcados antes de guardar'),
+            backgroundColor: AppColors.alert,
+          ),
+        );
+    }
+    return valido;
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
   }
 
   void _desplazarAlPrimerError() {
@@ -191,6 +352,7 @@ class _NuevoPedidoManualidadScreenState
     }
   }
 
+<<<<<<< HEAD
   void _desplazarAProductos() {
     final contexto = _productosKey.currentContext;
     if (contexto == null) {
@@ -204,6 +366,8 @@ class _NuevoPedidoManualidadScreenState
     );
   }
 
+=======
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
   Future<void> _guardar() async {
     if (!_validarFormulario()) {
       return;
@@ -212,15 +376,26 @@ class _NuevoPedidoManualidadScreenState
       id: 'm${(mockManualidades.length + 1).toString().padLeft(3, '0')}',
       cliente: _clienteController.text.trim(),
       telefono: _telefonoController.text.trim(),
+<<<<<<< HEAD
       producto: Manualidad.resumenProductos(_productos),
+=======
+      producto: _productoController.text.trim(),
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
       fechaEntrega: _fechaEntrega,
       estado: EstadoManualidad.pendiente,
       creadoPor: usuarioDemo,
       createdAt: DateTime.now(),
+<<<<<<< HEAD
       anticipo: _pagado ? null : parseMonto(_anticipoController.text),
       pagado: _pagado,
       imagenes: List.unmodifiable(_imagenes),
       productos: List.unmodifiable(_productos),
+=======
+      costo: parseMonto(_costoController.text),
+      especificaciones: _especificacionesController.text.trim(),
+      pagado: _pagado,
+      imagenes: List.unmodifiable(_imagenes),
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
     );
     await popRoute(manualidad);
   }
@@ -243,22 +418,37 @@ class _NuevoPedidoManualidadScreenState
                 controller: _clienteController,
                 validator: validarObligatorio,
                 textCapitalization: TextCapitalization.words,
+<<<<<<< HEAD
                 decoration: _decoration(
                   'Cliente',
                   Icons.person_outline,
                   helper: 'Nombre de quien hace el pedido',
                 ),
+=======
+                decoration: _decoration('Cliente', Icons.person_outline),
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _telefonoController,
                 validator: validarObligatorio,
                 keyboardType: TextInputType.phone,
+<<<<<<< HEAD
                 decoration: _decoration(
                   'Teléfono',
                   Icons.phone_outlined,
                   helper: 'Número para avisar el avance',
                 ),
+=======
+                decoration: _decoration('Teléfono', Icons.phone_outlined),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _productoController,
+                validator: validarObligatorio,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: _decoration('Producto', Icons.handyman_outlined),
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
               ),
               const SizedBox(height: 16),
               TextFormField(
@@ -270,6 +460,7 @@ class _NuevoPedidoManualidadScreenState
                   Icons.calendar_today_outlined,
                 ),
               ),
+<<<<<<< HEAD
               _bloqueProductos(),
               _bloqueAnticipo(),
               const SizedBox(height: 16),
@@ -279,6 +470,35 @@ class _NuevoPedidoManualidadScreenState
                 imagenes: _imagenes,
                 onChanged: (imagenes) => setState(() => _imagenes = imagenes),
               ),
+=======
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _especificacionesController,
+                textCapitalization: TextCapitalization.sentences,
+                maxLines: 4,
+                decoration: _decoration(
+                  'Especificaciones (opcional)',
+                  Icons.notes_outlined,
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                key: _costoKey,
+                controller: _costoController,
+                validator: _validarCosto,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: _decoration(
+                  _pagado ? 'Costo' : 'Costo (opcional)',
+                  Icons.attach_money,
+                ),
+              ),
+              const SizedBox(height: 16),
+              _switchPagado(),
+              const SizedBox(height: 16),
+              _controlImagenes(),
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
               const SizedBox(height: 24),
               FilledButton.icon(
                 onPressed: _guardar,
@@ -297,6 +517,7 @@ class _NuevoPedidoManualidadScreenState
     );
   }
 
+<<<<<<< HEAD
   Widget _bloqueProductos() {
     return Padding(
       key: _productosKey,
@@ -502,6 +723,8 @@ class _NuevoPedidoManualidadScreenState
     );
   }
 
+=======
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
   Widget _switchPagado() {
     return Material(
       color: AppColors.surface,
@@ -514,15 +737,68 @@ class _NuevoPedidoManualidadScreenState
           'Pagado',
           style: TextStyle(color: AppColors.text, fontWeight: FontWeight.w600),
         ),
+<<<<<<< HEAD
+=======
+        subtitle: const Text(
+          'El trabajo ya está liquidado',
+          style: TextStyle(color: AppColors.text),
+        ),
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
       ),
     );
   }
 
+<<<<<<< HEAD
   InputDecoration _decoration(String label, IconData icon, {String? helper}) {
     return InputDecoration(
       labelText: label,
       helperText: helper,
       helperMaxLines: 1,
+=======
+  Widget _controlImagenes() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        OutlinedButton.icon(
+          onPressed: _abrirOrigenImagenes,
+          icon: const Icon(Icons.add_photo_alternate_outlined),
+          label: const Text('Agregar imágenes'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.primary,
+            side: const BorderSide(color: AppColors.primary),
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+        if (_imagenes.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 72,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _imagenes.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final ruta = _imagenes[index];
+                return ImagenMiniatura(
+                  key: ValueKey(ruta),
+                  ruta: ruta,
+                  alQuitar: () => _quitarImagen(ruta),
+                );
+              },
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  InputDecoration _decoration(String label, IconData icon) {
+    return InputDecoration(
+      labelText: label,
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
       prefixIcon: Icon(icon, color: AppColors.primary),
       filled: true,
       fillColor: Colors.white,
@@ -533,3 +809,40 @@ class _NuevoPedidoManualidadScreenState
     );
   }
 }
+<<<<<<< HEAD
+=======
+
+enum _OrigenImagen { galeria, camara }
+
+class _HojaOrigenImagen extends StatelessWidget {
+  const _HojaOrigenImagen();
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(
+              Icons.photo_library_outlined,
+              color: AppColors.primary,
+            ),
+            title: const Text('Elegir de la galería'),
+            onTap: () => Navigator.pop(context, _OrigenImagen.galeria),
+          ),
+          ListTile(
+            leading: const Icon(
+              Icons.photo_camera_outlined,
+              color: AppColors.primary,
+            ),
+            title: const Text('Tomar foto'),
+            onTap: () => Navigator.pop(context, _OrigenImagen.camara),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+}
+>>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
