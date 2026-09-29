@@ -3,10 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/mock_manualidades.dart';
 import '../models/manualidad.dart';
 import '../theme/app_colors.dart';
-<<<<<<< HEAD
 import 'manualidad_detalle_screen.dart';
-=======
->>>>>>> 50ff773cda8fbff9245ee1edaaec60c4c55c1b48
 import 'nuevo_pedido_manualidad_screen.dart';
 
 class ManualidadesScreen extends StatefulWidget {
