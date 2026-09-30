@@ -15,6 +15,7 @@ import 'package:pedidos_apartados_app/screens/abono_pedido_screen.dart';
 import 'package:pedidos_apartados_app/screens/apartado_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/apartado_historial_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/apartados_screen.dart';
+import 'package:pedidos_apartados_app/screens/app_shell.dart';
 import 'package:pedidos_apartados_app/screens/historial_apartados_screen.dart';
 import 'package:pedidos_apartados_app/screens/historial_manualidades_screen.dart';
 import 'package:pedidos_apartados_app/screens/historial_pedidos_screen.dart';
@@ -30,6 +31,7 @@ import 'package:pedidos_apartados_app/screens/pedidos_productos_screen.dart';
 import 'package:pedidos_apartados_app/screens/producto_apartado_screen.dart';
 import 'package:pedidos_apartados_app/screens/producto_manualidad_screen.dart';
 import 'package:pedidos_apartados_app/theme/app_colors.dart';
+import 'package:pedidos_apartados_app/theme/app_theme.dart';
 import 'package:pedidos_apartados_app/widgets/validacion_pedido.dart';
 
 final pedidoConSaldo = mockPedidosProductos.firstWhere(
@@ -5806,6 +5808,183 @@ void main() {
         findsNothing,
       );
       expect(find.byType(ApartadoHistorialDetalleScreen), findsNothing);
+    });
+  });
+
+  group('barra de navegación inferior', () {
+    tearDown(
+      () => mockPedidosProductos.removeWhere((p) => p.id.startsWith('tmp-')),
+    );
+
+    Future<void> abrirShell(WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(theme: buildAppTheme(), home: const AppShell()),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    BottomNavigationBar barra(WidgetTester tester) =>
+        tester.widget<BottomNavigationBar>(find.byType(BottomNavigationBar));
+
+    /// La etiqueta de la barra, no la de una tarjeta: en Inicio las dos están en
+    /// pantalla y `find.text` no las separa.
+    Finder tab(String label) => find.descendant(
+      of: find.byType(BottomNavigationBar),
+      matching: find.text(label),
+    );
+
+    testWidgets('los cuatro destinos están en el orden de la spec', (
+      tester,
+    ) async {
+      await abrirShell(tester);
+
+      final items = barra(tester).items;
+
+      expect(items.map((i) => i.label), [
+        'Productos',
+        'Apartados',
+        'Inicio',
+        'Manualidades',
+      ]);
+      expect(items.map((i) => (i.icon as Icon).icon), [
+        Icons.shopping_bag,
+        Icons.shopping_cart_checkout,
+        Icons.home,
+        Icons.checkroom,
+      ]);
+      expect(barra(tester).type, BottomNavigationBarType.fixed);
+    });
+
+    testWidgets(
+      'la barra va pegada al fondo, en púrpura y con los ítems blancos',
+      (tester) async {
+        await abrirShell(tester);
+
+        final bar = barra(tester);
+
+        expect(bar.backgroundColor, AppColors.primary);
+        expect(bar.selectedItemColor, Colors.white);
+        expect(bar.unselectedItemColor, Colors.white);
+        expect(bar.elevation, 0);
+        expect(bar.selectedLabelStyle?.color, Colors.white);
+        expect(bar.selectedLabelStyle?.fontWeight, FontWeight.w700);
+        expect(bar.unselectedLabelStyle?.color, Colors.white);
+        expect(tester.getBottomRight(find.byType(BottomNavigationBar)).dy, 600);
+      },
+    );
+
+    testWidgets('la app abre en Inicio, con las tres tarjetas del Home', (
+      tester,
+    ) async {
+      await abrirShell(tester);
+
+      expect(barra(tester).currentIndex, 2);
+      expect(
+        find.widgetWithText(AppBar, 'Pedidos y Apartados'),
+        findsOneWidget,
+      );
+      expect(find.text('Ventas con fecha de entrega'), findsOneWidget);
+      expect(find.text('Trabajos personalizados'), findsOneWidget);
+      expect(find.text('Pagos parciales con vencimiento'), findsOneWidget);
+    });
+
+    testWidgets('tocar un ítem cambia de módulo y deja la barra visible', (
+      tester,
+    ) async {
+      await abrirShell(tester);
+
+      await tester.tap(tab('Apartados'));
+      await tester.pumpAndSettle();
+
+      expect(barra(tester).currentIndex, 1);
+      expect(find.widgetWithText(AppBar, 'Apartados'), findsOneWidget);
+      expect(find.byType(BottomNavigationBar), findsOneWidget);
+
+      await tester.tap(tab('Manualidades'));
+      await tester.pumpAndSettle();
+
+      expect(barra(tester).currentIndex, 3);
+      expect(
+        find.widgetWithText(AppBar, 'Pedidos de Manualidades'),
+        findsOneWidget,
+      );
+      expect(find.byType(BottomNavigationBar), findsOneWidget);
+    });
+
+    testWidgets('una tarjeta del Home cambia de tab sin empujar ruta', (
+      tester,
+    ) async {
+      await abrirShell(tester);
+
+      await tester.tap(find.text('Pedidos de Manualidades'));
+      await tester.pumpAndSettle();
+
+      expect(barra(tester).currentIndex, 3);
+      expect(
+        find.widgetWithText(AppBar, 'Pedidos de Manualidades'),
+        findsOneWidget,
+      );
+      expect(find.byType(BottomNavigationBar), findsOneWidget);
+      expect(
+        tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
+        isFalse,
+      );
+    });
+
+    testWidgets('el filtro de un módulo sobrevive al viaje por otro tab', (
+      tester,
+    ) async {
+      mockPedidosProductos.insert(0, pedidoConFecha(DateTime(2026, 10, 5)));
+      await abrirShell(tester);
+
+      await tester.tap(tab('Productos'));
+      await tester.pumpAndSettle();
+      expect(find.text('Carlos Ramírez'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithIcon(TextField, Icons.search),
+        'Cliente de prueba',
+      );
+      await tester.pumpAndSettle();
+      // `findsWidgets` y no `findsOneWidget`: el texto que se acaba de escribir
+      // también es un `Text` (el del `EditableText` del buscador).
+      expect(find.text('Cliente de prueba'), findsWidgets);
+      expect(find.text('Carlos Ramírez'), findsNothing);
+
+      await tester.tap(tab('Apartados'));
+      await tester.pumpAndSettle();
+      await tester.tap(tab('Productos'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cliente de prueba'), findsWidgets);
+      expect(find.text('Carlos Ramírez'), findsNothing);
+    });
+
+    testWidgets('atrás desde un módulo vuelve a Inicio, y en Inicio sale', (
+      tester,
+    ) async {
+      await abrirShell(tester);
+
+      await tester.tap(tab('Apartados'));
+      await tester.pumpAndSettle();
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(barra(tester).currentIndex, 2);
+      expect(
+        find.widgetWithText(AppBar, 'Pedidos y Apartados'),
+        findsOneWidget,
+      );
+
+      // Ya en Inicio el shell no retiene el pop: la ruta raíz hace bubble y es
+      // el sistema el que cierra la app, igual que antes de la barra.
+      expect(await tester.binding.handlePopRoute(), isFalse);
+      expect(barra(tester).currentIndex, 2);
+      expect(
+        find.widgetWithText(AppBar, 'Pedidos y Apartados'),
+        findsOneWidget,
+      );
     });
   });
 }
