@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/mock_pedidos_productos.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../widgets/validacion_pedido.dart';
 import 'historial_pedidos_screen.dart';
 import 'nuevo_pedido_producto_screen.dart';
@@ -116,12 +117,9 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
               decoration: InputDecoration(
                 hintText: 'Buscar por cliente o producto',
                 prefixIcon: const Icon(Icons.search),
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
+                border: bordeBusqueda,
+                enabledBorder: bordeBusqueda,
+                focusedBorder: bordeBusquedaFoco,
               ),
             ),
           ),
@@ -230,7 +228,7 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
               ),
             );
         },
-        backgroundColor: AppColors.secondary,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         tooltip: 'Agregar nuevo registro',
         child: const Icon(Icons.add),
@@ -284,7 +282,7 @@ class _PedidoCard extends StatelessWidget {
                     child: Text(
                       pedido.cliente,
                       style: const TextStyle(
-                        color: AppColors.text,
+                        color: AppColors.secondary,
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                       ),

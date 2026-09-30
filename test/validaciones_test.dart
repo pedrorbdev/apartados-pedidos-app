@@ -3708,6 +3708,10 @@ void main() {
       () => mockPedidosProductos.removeWhere((p) => p.id.startsWith('tmp-')),
     );
 
+    double altoFiltros(WidgetTester tester) => tester
+        .getSize(find.byType(ConstraintsTransformBox, skipOffstage: false))
+        .height;
+
     testWidgets('incluye pedidos del último día del rango', (tester) async {
       final ahora = DateTime.now();
       final inicio = DateTime(ahora.year, ahora.month, 1);
@@ -3722,7 +3726,8 @@ void main() {
       await tester.pumpAndSettle();
 
       final botonFiltro = find.byTooltip('Filtrar por fechas');
-      await tester.ensureVisible(botonFiltro);
+      final chips = Scrollable.of(tester.element(botonFiltro));
+      chips.position.jumpTo(chips.position.maxScrollExtent);
       await tester.pumpAndSettle();
       await tester.tap(botonFiltro);
       await tester.pumpAndSettle();
@@ -3819,6 +3824,75 @@ void main() {
       expect(find.text('Carlos Ramírez'), findsOneWidget);
       expect(find.text('Ricardo Salas'), findsOneWidget);
       expect(find.text('Laura Gómez'), findsNothing);
+    });
+
+    testWidgets(
+      'al bajar se ocultan los filtros y al subir vuelven sin llegar arriba',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(home: PedidosProductosScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        final buscador = find.widgetWithIcon(TextField, Icons.search);
+        final chips = find.widgetWithText(ChoiceChip, 'Todos');
+        expect(altoFiltros(tester), greaterThan(100));
+        expect(buscador, findsOneWidget);
+        expect(chips, findsOneWidget);
+
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+        await tester.pumpAndSettle();
+
+        expect(altoFiltros(tester), moreOrLessEquals(0));
+        expect(buscador, findsNothing);
+        expect(chips, findsNothing);
+        expect(find.byType(AppBar), findsOneWidget);
+
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, 60));
+        await tester.pumpAndSettle();
+
+        final controller = tester
+            .widget<CustomScrollView>(find.byType(CustomScrollView))
+            .controller!;
+        expect(controller.offset, greaterThan(200));
+        expect(altoFiltros(tester), greaterThan(100));
+        expect(buscador, findsOneWidget);
+        expect(chips, findsOneWidget);
+      },
+    );
+
+    testWidgets('el buscador conserva lo escrito al ocultarse y volver', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        const MaterialApp(home: PedidosProductosScreen()),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithIcon(TextField, Icons.search),
+        'and',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Andrés Torres'), findsOneWidget);
+      expect(find.text('Carlos Ramírez'), findsNothing);
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+      await tester.pumpAndSettle();
+
+      expect(altoFiltros(tester), moreOrLessEquals(0));
+      expect(find.byType(TextField, skipOffstage: false), findsOneWidget);
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 500));
+      await tester.pumpAndSettle();
+
+      expect(find.text('and'), findsOneWidget);
+      expect(find.text('Andrés Torres'), findsOneWidget);
+      expect(find.text('Carlos Ramírez'), findsNothing);
     });
   });
 

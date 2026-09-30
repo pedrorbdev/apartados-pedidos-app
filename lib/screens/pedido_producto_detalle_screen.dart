@@ -740,8 +740,8 @@ class _AbonosCard extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: onAgregar,
                 style: OutlinedButton.styleFrom(
-                  backgroundColor: AppColors.secondary,
-                  foregroundColor: AppColors.text,
+                  backgroundColor: AppColors.surface,
+                  foregroundColor: AppColors.secondary,
                   side: const BorderSide(color: AppColors.secondary),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 24,

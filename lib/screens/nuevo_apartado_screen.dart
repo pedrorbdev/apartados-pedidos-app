@@ -431,7 +431,7 @@ class _NuevoApartadoScreenState extends State<NuevoApartadoScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: AppColors.superficieSuave,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -468,13 +468,7 @@ class _NuevoApartadoScreenState extends State<NuevoApartadoScreen>
       labelText: label,
       helperText: helper,
       helperMaxLines: 1,
-      prefixIcon: Icon(icon, color: AppColors.primary),
-      filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide.none,
-      ),
+      prefixIcon: Icon(icon),
     );
   }
 }

@@ -113,12 +113,6 @@ class _HistorialApartadosScreenState extends State<HistorialApartadosScreen> {
               decoration: InputDecoration(
                 hintText: 'Buscar por cliente o producto',
                 prefixIcon: const Icon(Icons.search),
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
               ),
             ),
           ),

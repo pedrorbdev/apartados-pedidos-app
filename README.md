@@ -9,17 +9,31 @@
 
 ## Paleta de Colores
 
-- Los valores hexadecimales para el ThemeData:Color Primario (Teal Oscuro): #0E7C7B
+Los valores hexadecimales para el ThemeData, con el rol que cumple cada uno:
 
-- Recomendado para AppBar, botones principales y elementos de alta jerarquía. Color Secundario (Turquesa): #17BEBB
+- Color Primario (Ciruela Oscuro): #4A154B
 
-- Ideal para FloatingActionButton, íconos activos y acentos. Superficies y Fondos (Menta Claro): #D4F4DD
+- Para AppBar, botones principales, FloatingActionButton y elementos de alta jerarquía.
 
-- Utilizar para fondos de pantallas, Cards de pedidos o contenedores de listas. Alertas y Estados Críticos (Carmín): #D62246
+- Color Secundario (Teal): #00695C
 
-- Destinado a etiquetas de estado "Retrasado", "Cancelado", o validaciones de error. Texto y Contraste (Ciruela Oscuro): #4B1D3F
+- Para bordes, iconos de campo, el nombre del cliente en las tarjetas y el chip de filtro activo.
 
-- Tipografía principal, bordes oscuros o iconos inactivos para asegurar legibilidad.
+- Superficies y Fondos (Blanco): #FFFFFF
+
+- Fondo de pantallas y de las tarjetas. Al ser blanco, toda tarjeta lleva borde de 1px en el color secundario para separarse del fondo.
+
+- Relleno Suave (Teal Claro): #E0F2F1
+
+- Rellenos dentro de una superficie blanca: campos de formulario, filas de totales y marcadores de imagen. No confundirlo con el blanco de fondo o el elemento queda invisible.
+
+- Alertas y Estados Críticos (Carmín): #C2185B
+
+- Para todas las etiquetas de estado, validaciones de error y acciones destructivas.
+
+- Texto y Contraste (Gris Azulado): #37474F
+
+- Tipografía principal e iconos inactivos para asegurar legibilidad.
 
 ## Módulos y Reglas de Negocio
 
@@ -51,7 +65,7 @@
 
 - Al intentar salir con cambios pendientes se muestra un diálogo con el título "Descartar cambios" y el mensaje "Hay cambios sin guardar. Si sales ahora se perderán."
 
-- El diálogo ofrece dos acciones: "Seguir editando", que lo cierra y mantiene al usuario en la pantalla, y "Salir sin guardar", que descarta los cambios y cierra la pantalla. Esta última es una acción destructiva y debe pintarse con el Carmín (#D62246) del theme.
+- El diálogo ofrece dos acciones: "Seguir editando", que lo cierra y mantiene al usuario en la pantalla, y "Salir sin guardar", que descarta los cambios y cierra la pantalla. Esta última es una acción destructiva y debe pintarse con el Carmín (#C2185B) del theme.
 
 - Las pantallas deben ofrecer un guardado en un solo paso ("Guardar" o "Guardar cambios") que cierre la pantalla sin pedir confirmación, dejando el descarte únicamente para el abandono manual del formulario.
 
@@ -65,7 +79,7 @@
   1. Encabezado con un icono dentro de un cuadro de fondo tintado, que identifica la naturaleza de la acción (basura para eliminar, check para confirmar una entrega, ícono de edición para descartar cambios) y el título.
   2. Título redactado como pregunta, para que el usuario sepa exactamente qué va a decidir ("¿Eliminar este abono?", "¿Marcar como entregado?", "Descartar cambios").
   3. Un único mensaje de texto plano que enuncia la acción y su consecuencia, incluyendo los datos concretos involucrados (monto, fecha, cliente). No se admite un panel, bloque ni destacado adicional de información: el mensaje es el único lugar donde se explica el efecto de la acción.
-  4. Acciones al pie: la opción segura a la izquierda (texto simple) y la acción confirmatoria a la derecha, en botón sólido con el color semántico correspondiente (Carmín #D62246 para lo destructivo, Teal Oscuro #0E7C7B para lo positivo).
+  4. Acciones al pie: la opción segura a la izquierda (texto simple) y la acción confirmatoria a la derecha, en botón sólido con el color semántico correspondiente (Carmín #C2185B para lo destructivo, Ciruela Oscuro #4A154B para lo positivo).
 
 - El mensaje se escribe en segunda persona del plural y en presente, sin fórmulas vagas: se nombra el objeto de la acción ("Se eliminará el abono de $150.00 del 10/03/2026") en lugar de preguntar si se desea hacerlo.
 

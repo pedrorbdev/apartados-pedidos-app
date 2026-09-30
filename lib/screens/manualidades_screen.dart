@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/mock_manualidades.dart';
 import '../models/manualidad.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import 'historial_manualidades_screen.dart';
 import 'manualidad_detalle_screen.dart';
 import 'nuevo_pedido_manualidad_screen.dart';
@@ -102,15 +103,12 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: TextField(
               onChanged: (value) => setState(() => _busqueda = value),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Buscar por cliente',
                 prefixIcon: Icon(Icons.search),
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.all(Radius.circular(12)),
-                  borderSide: BorderSide.none,
-                ),
+                border: bordeBusqueda,
+                enabledBorder: bordeBusqueda,
+                focusedBorder: bordeBusquedaFoco,
               ),
             ),
           ),
@@ -196,7 +194,7 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
               ),
             );
         },
-        backgroundColor: AppColors.secondary,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         tooltip: 'Agregar nuevo registro',
         child: const Icon(Icons.add),
@@ -213,8 +211,7 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
         label: Text(label),
         selected: selected,
         onSelected: (_) => setState(() => _filtroEstado = estado),
-        selectedColor: AppColors.secondary,
-        checkmarkColor: Colors.white,
+        labelStyle: labelChip(selected: selected),
       ),
     );
   }
@@ -250,7 +247,7 @@ class _ManualidadCard extends StatelessWidget {
                     child: Text(
                       manualidad.cliente,
                       style: const TextStyle(
-                        color: AppColors.text,
+                        color: AppColors.secondary,
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                       ),

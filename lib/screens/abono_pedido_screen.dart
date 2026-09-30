@@ -148,13 +148,7 @@ class _AbonoPedidoScreenState extends State<AbonoPedidoScreen>
   InputDecoration _decoration(String label, IconData icon) {
     return InputDecoration(
       labelText: label,
-      prefixIcon: Icon(icon, color: AppColors.primary),
-      filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide.none,
-      ),
+      prefixIcon: Icon(icon),
     );
   }
 }

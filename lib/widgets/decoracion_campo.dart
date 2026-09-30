@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_colors.dart';
-
 /// Dos líneas de `bodySmall` (12 x 1.33), el alto que necesitan los mensajes
 /// de error más largos del formulario de pedido.
 const double altoErrorReservado = 32;
@@ -19,13 +17,7 @@ InputDecoration decoracionCampo(
 }) {
   return InputDecoration(
     labelText: label,
-    prefixIcon: Icon(icon, color: AppColors.primary),
-    filled: true,
-    fillColor: Colors.white,
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide.none,
-    ),
+    prefixIcon: Icon(icon),
     helper: reservaError ? const SizedBox(height: altoErrorReservado) : null,
   );
 }

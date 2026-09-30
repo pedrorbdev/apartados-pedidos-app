@@ -444,7 +444,7 @@ class _NuevoPedidoManualidadScreenState
       decoration: BoxDecoration(
         color: faltaCosto
             ? AppColors.alert.withValues(alpha: 0.08)
-            : AppColors.surface,
+            : AppColors.superficieSuave,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -504,7 +504,7 @@ class _NuevoPedidoManualidadScreenState
 
   Widget _switchPagado() {
     return Material(
-      color: AppColors.surface,
+      color: AppColors.superficieSuave,
       borderRadius: BorderRadius.circular(12),
       child: SwitchListTile(
         value: _pagado,
@@ -523,13 +523,7 @@ class _NuevoPedidoManualidadScreenState
       labelText: label,
       helperText: helper,
       helperMaxLines: 1,
-      prefixIcon: Icon(icon, color: AppColors.primary),
-      filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide.none,
-      ),
+      prefixIcon: Icon(icon),
     );
   }
 }

@@ -28,7 +28,7 @@ class ImagenMiniatura extends StatelessWidget {
           height: 72,
           padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: AppColors.superficieSuave,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Column(

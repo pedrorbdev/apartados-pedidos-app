@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/mock_apartados.dart';
 import '../models/apartado.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../widgets/validacion_pedido.dart';
 import 'apartado_detalle_screen.dart';
 import 'historial_apartados_screen.dart';
@@ -124,12 +125,6 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
                           setState(() {});
                         },
                       ),
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
               ),
             ),
           ),
@@ -143,6 +138,7 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
                   child: FilterChip(
                     label: const Text('Todos'),
                     selected: _estadoSeleccionado == null,
+                    labelStyle: labelChip(selected: _estadoSeleccionado == null),
                     onSelected: (_) =>
                         setState(() => _estadoSeleccionado = null),
                   ),
@@ -153,6 +149,9 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
                     child: FilterChip(
                       label: Text(estado.label),
                       selected: _estadoSeleccionado == estado,
+                      labelStyle: labelChip(
+                        selected: _estadoSeleccionado == estado,
+                      ),
                       onSelected: (selected) {
                         setState(() {
                           _estadoSeleccionado = selected ? estado : null;
@@ -232,7 +231,7 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
               ),
             );
         },
-        backgroundColor: AppColors.secondary,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         tooltip: 'Agregar nuevo registro',
         child: const Icon(Icons.add),

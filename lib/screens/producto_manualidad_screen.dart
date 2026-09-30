@@ -208,14 +208,7 @@ class _ProductoManualidadScreenState extends State<ProductoManualidadScreen>
       labelText: label,
       helperText: helper,
       helperMaxLines: 1,
-      prefixIcon: Icon(icon, color: AppColors.primary),
-      filled: true,
-      fillColor: Colors.white,
-      alignLabelWithHint: multilinea,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide.none,
-      ),
+      prefixIcon: Icon(icon),
     );
   }
 }

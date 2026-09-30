@@ -178,7 +178,7 @@ class _ControlImagenesState extends State<ControlImagenes> {
             width: 48,
             height: 48,
             decoration: const BoxDecoration(
-              color: AppColors.surface,
+              color: AppColors.superficieSuave,
               shape: BoxShape.circle,
             ),
             child: const Icon(

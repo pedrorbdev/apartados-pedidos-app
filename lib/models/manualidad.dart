@@ -33,20 +33,7 @@ extension EstadoManualidadLabel on EstadoManualidad {
     }
   }
 
-  Color get color {
-    switch (this) {
-      case EstadoManualidad.pendiente:
-        return AppColors.secondary;
-      case EstadoManualidad.completado:
-        return AppColors.primary;
-      case EstadoManualidad.pagado:
-      case EstadoManualidad.entregado:
-        return AppColors.text;
-      case EstadoManualidad.retrasado:
-      case EstadoManualidad.cancelado:
-        return AppColors.alert;
-    }
-  }
+  Color get color => AppColors.alert;
 }
 
 class Manualidad {

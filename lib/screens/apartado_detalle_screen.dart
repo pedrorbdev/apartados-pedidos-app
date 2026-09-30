@@ -399,13 +399,7 @@ class _ApartadoDetalleScreenState extends State<ApartadoDetalleScreen>
       labelText: label,
       helperText: helper,
       helperMaxLines: 1,
-      prefixIcon: Icon(icon, color: AppColors.primary),
-      filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide.none,
-      ),
+      prefixIcon: Icon(icon),
     );
   }
 
@@ -550,7 +544,7 @@ class _ApartadoDetalleScreenState extends State<ApartadoDetalleScreen>
       decoration: BoxDecoration(
         color: hayError
             ? AppColors.alert.withValues(alpha: 0.08)
-            : AppColors.surface,
+            : AppColors.superficieSuave,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -852,8 +846,8 @@ class _AbonosCard extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: onAgregar,
                 style: OutlinedButton.styleFrom(
-                  backgroundColor: AppColors.secondary,
-                  foregroundColor: AppColors.text,
+                  backgroundColor: AppColors.surface,
+                  foregroundColor: AppColors.secondary,
                   side: const BorderSide(color: AppColors.secondary),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 24,

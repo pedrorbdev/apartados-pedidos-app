@@ -4,6 +4,7 @@ import '../data/mock_manualidades.dart';
 import '../models/historial.dart';
 import '../models/manualidad.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../widgets/validacion_pedido.dart';
 import 'manualidad_historial_detalle_screen.dart';
 
@@ -114,12 +115,9 @@ class _HistorialManualidadesScreenState
               decoration: InputDecoration(
                 hintText: 'Buscar por cliente o producto',
                 prefixIcon: const Icon(Icons.search),
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
+                border: bordeBusqueda,
+                enabledBorder: bordeBusqueda,
+                focusedBorder: bordeBusquedaFoco,
               ),
             ),
           ),
@@ -238,7 +236,7 @@ class _ManualidadCard extends StatelessWidget {
                     child: Text(
                       manualidad.cliente,
                       style: const TextStyle(
-                        color: AppColors.text,
+                        color: AppColors.secondary,
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                       ),

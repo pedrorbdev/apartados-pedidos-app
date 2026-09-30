@@ -15,16 +15,7 @@ enum ApartadoEstado {
 
   final String label;
 
-  Color get color {
-    switch (this) {
-      case ApartadoEstado.activo:
-        return AppColors.primary;
-      case ApartadoEstado.retrasado:
-        return AppColors.alert;
-      case ApartadoEstado.liquidado:
-        return AppColors.secondary;
-    }
-  }
+  Color get color => AppColors.alert;
 }
 
 const Object _sinCambio = Object();

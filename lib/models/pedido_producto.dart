@@ -14,13 +14,7 @@ extension EstadoPedidoLabel on EstadoPedido {
     EstadoPedido.cancelado => 'Cancelado',
   };
 
-  Color get color => switch (this) {
-    EstadoPedido.pendiente => AppColors.secondary,
-    EstadoPedido.pagado => AppColors.primary,
-    EstadoPedido.retrasado => AppColors.alert,
-    EstadoPedido.entregado => AppColors.text,
-    EstadoPedido.cancelado => AppColors.alert,
-  };
+  Color get color => AppColors.alert;
 }
 
 const Object _sinCambio = Object();
