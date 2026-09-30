@@ -4,6 +4,7 @@ import '../data/mock_apartados.dart';
 import '../models/apartado.dart';
 import '../models/historial.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../widgets/validacion_pedido.dart';
 import 'apartado_historial_detalle_screen.dart';
 
@@ -113,6 +114,9 @@ class _HistorialApartadosScreenState extends State<HistorialApartadosScreen> {
               decoration: InputDecoration(
                 hintText: 'Buscar por cliente o producto',
                 prefixIcon: const Icon(Icons.search),
+                border: bordeBusqueda,
+                enabledBorder: bordeBusqueda,
+                focusedBorder: bordeBusquedaFoco,
               ),
             ),
           ),
@@ -207,7 +211,7 @@ class _ApartadoCard extends StatelessWidget {
                     child: Text(
                       apartado.cliente,
                       style: const TextStyle(
-                        color: AppColors.text,
+                        color: AppColors.secondary,
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                       ),

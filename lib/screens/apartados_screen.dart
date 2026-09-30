@@ -125,6 +125,9 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
                           setState(() {});
                         },
                       ),
+                border: bordeBusqueda,
+                enabledBorder: bordeBusqueda,
+                focusedBorder: bordeBusquedaFoco,
               ),
             ),
           ),
@@ -295,7 +298,7 @@ class _ApartadoCard extends StatelessWidget {
                     child: Text(
                       apartado.cliente,
                       style: const TextStyle(
-                        color: AppColors.text,
+                        color: AppColors.secondary,
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                       ),

@@ -4,6 +4,7 @@ import '../data/mock_pedidos_productos.dart';
 import '../models/historial.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../widgets/validacion_pedido.dart';
 import 'pedido_producto_historial_detalle_screen.dart';
 
@@ -108,6 +109,9 @@ class _HistorialPedidosScreenState extends State<HistorialPedidosScreen> {
               decoration: InputDecoration(
                 hintText: 'Buscar por cliente o producto',
                 prefixIcon: const Icon(Icons.search),
+                border: bordeBusqueda,
+                enabledBorder: bordeBusqueda,
+                focusedBorder: bordeBusquedaFoco,
               ),
             ),
           ),
@@ -226,7 +230,7 @@ class _PedidoCard extends StatelessWidget {
                     child: Text(
                       pedido.cliente,
                       style: const TextStyle(
-                        color: AppColors.text,
+                        color: AppColors.secondary,
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                       ),

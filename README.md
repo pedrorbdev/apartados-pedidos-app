@@ -17,7 +17,7 @@ Los valores hexadecimales para el ThemeData, con el rol que cumple cada uno:
 
 - Color Secundario (Teal): #00695C
 
-- Para bordes, iconos de campo, el nombre del cliente en las tarjetas y el chip de filtro activo.
+- Para bordes, iconos de campo, el nombre del cliente en las tarjetas y el chip de filtro activo. El buscador de cada lista es la única píldora de la pantalla (radio 100) y lleva este mismo borde de 1px; el resto de los campos usan el radio 12 del tema.
 
 - Superficies y Fondos (Blanco): #FFFFFF
 
