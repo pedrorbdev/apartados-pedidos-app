@@ -64,6 +64,10 @@ class Manualidad {
   final List<ProductoManualidad>? productos;
   final List<Abono> abonos;
 
+  /// Sello de auditoría: cuándo pasó al historial. Nulo mientras el trabajo
+  /// está abierto. No es editable ni se muestra fuera del historial.
+  final DateTime? fechaCierre;
+
   const Manualidad({
     required this.id,
     required this.cliente,
@@ -78,6 +82,7 @@ class Manualidad {
     this.imagenes,
     this.productos,
     this.abonos = const [],
+    this.fechaCierre,
   });
 
   Manualidad copyWith({
@@ -91,6 +96,7 @@ class Manualidad {
     List<String>? imagenes,
     List<ProductoManualidad>? productos,
     List<Abono>? abonos,
+    Object? fechaCierre = _sinCambio,
   }) {
     return Manualidad(
       id: id,
@@ -106,6 +112,9 @@ class Manualidad {
       imagenes: imagenes ?? this.imagenes,
       productos: productos ?? this.productos,
       abonos: abonos ?? this.abonos,
+      fechaCierre: fechaCierre == _sinCambio
+          ? this.fechaCierre
+          : fechaCierre as DateTime?,
     );
   }
 

@@ -377,7 +377,17 @@ class _ManualidadDetalleScreenState extends State<ManualidadDetalleScreen>
     if (!confirmado || !mounted) {
       return;
     }
-    setState(() => _manualidad = _manualidad.copyWith(estado: nuevoEstado));
+    setState(
+      () => _manualidad = _manualidad.copyWith(
+        estado: nuevoEstado,
+        // Solo las transiciones terminales sellan la fecha de cierre: es la
+        // que después ordena y purga el historial. Completado es producción
+        // terminada, el trabajo sigue abierto, y Pagado es derivado.
+        fechaCierre: nuevoEstado == EstadoManualidad.completado
+            ? _manualidad.fechaCierre
+            : DateTime.now(),
+      ),
+    );
   }
 
   Future<void> _guardar() async {

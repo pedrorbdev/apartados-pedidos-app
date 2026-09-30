@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/mock_pedidos_productos.dart';
+import '../models/historial.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
 import '../widgets/validacion_pedido.dart';
@@ -90,7 +91,7 @@ class _HistorialPedidosScreenState extends State<HistorialPedidosScreen> {
   @override
   void initState() {
     super.initState();
-    depurarHistorial(mockPedidosProductos);
+    depurarHistorial(mockPedidosProductos, (p) => p.fechaCierre);
   }
 
   @override

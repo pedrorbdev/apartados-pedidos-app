@@ -69,6 +69,7 @@ final mockManualidades = <Manualidad>[
     telefono: '+52 55 4567 8901',
     anticipo: 120,
     pagado: false,
+    fechaCierre: DateTime(2026, 9, 22),
     productos: [
       ProductoManualidad(nombre: 'Llavero bordado a mano', costo: 120),
     ],
@@ -129,5 +130,18 @@ final mockManualidades = <Manualidad>[
       ),
       ProductoManualidad(nombre: 'Llavero de hilos'),
     ],
+  ),
+  Manualidad(
+    id: 'm008',
+    cliente: 'Héctor Nieto',
+    producto: 'Bandeja de madera',
+    fechaEntrega: DateTime(2026, 8, 10),
+    estado: EstadoManualidad.cancelado,
+    creadoPor: 'María López',
+    createdAt: DateTime(2026, 7, 28),
+    telefono: '+52 55 8901 2345',
+    pagado: false,
+    fechaCierre: DateTime(2026, 8, 20),
+    productos: [ProductoManualidad(nombre: 'Bandeja de madera', costo: 450)],
   ),
 ];

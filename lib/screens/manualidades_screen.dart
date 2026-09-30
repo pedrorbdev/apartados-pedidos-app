@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/mock_manualidades.dart';
 import '../models/manualidad.dart';
 import '../theme/app_colors.dart';
+import 'historial_manualidades_screen.dart';
 import 'manualidad_detalle_screen.dart';
 import 'nuevo_pedido_manualidad_screen.dart';
 
@@ -29,7 +30,13 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
           _rango == null ||
           (!m.fechaEntrega.isBefore(_rango!.start) &&
               !m.fechaEntrega.isAfter(_rango!.end));
-      return coincideBusqueda && coincideEstado && coincideRango;
+      // Los cerrados viven en el historial:listarlos aquí los duplicaría.
+      // Los chips de Entregado y Cancelado se quedan y devuelven vacío, igual
+      // que en el listado de pedidos.
+      return !m.esCerrado &&
+          coincideBusqueda &&
+          coincideEstado &&
+          coincideRango;
     }).toList();
   }
 
@@ -54,6 +61,15 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
     setState(() => mockManualidades[indice] = resultado);
   }
 
+  Future<void> _abrirHistorial() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const HistorialManualidadesScreen(),
+      ),
+    );
+  }
+
   Future<void> _seleccionarRango() async {
     final rango = await showDateRangePicker(
       context: context,
@@ -70,7 +86,16 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
   Widget build(BuildContext context) {
     final registros = _filtradas;
     return Scaffold(
-      appBar: AppBar(title: const Text('Pedidos de Manualidades')),
+      appBar: AppBar(
+        title: const Text('Pedidos de Manualidades'),
+        actions: [
+          IconButton(
+            onPressed: _abrirHistorial,
+            icon: const Icon(Icons.history),
+            tooltip: 'Historial',
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(

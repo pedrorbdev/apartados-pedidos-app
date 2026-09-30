@@ -25,9 +25,6 @@ extension EstadoPedidoLabel on EstadoPedido {
 
 const Object _sinCambio = Object();
 
-/// Días que un pedido cerrado permanece en el historial antes de la purga.
-const int diasEnHistorial = 21;
-
 class PedidoProducto {
   final String id;
   final String cliente;
@@ -139,19 +136,4 @@ class PedidoProducto {
 
   static double redondearMonto(double monto) =>
       (monto * 100).roundToDouble() / 100;
-
-  /// `true` cuando pasaron más de [diasEnHistorial] días desde el cierre.
-  /// Un cierre nulo nunca vence.
-  bool vencidoEnHistorial(DateTime ahora) {
-    final cierre = fechaCierre;
-    if (cierre == null) return false;
-    return ahora.isAfter(cierre.add(const Duration(days: diasEnHistorial)));
-  }
-}
-
-/// Elimina de [registros] los cerrados que llevan más de 21 días en el
-/// historial. [ahora] es inyectable para las pruebas.
-void depurarHistorial(List<PedidoProducto> registros, {DateTime? ahora}) {
-  final momento = ahora ?? DateTime.now();
-  registros.removeWhere((p) => p.vencidoEnHistorial(momento));
 }
