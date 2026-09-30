@@ -1,6 +1,6 @@
 # SPEC 15 — Historial de Apartados
 
-> **Status:** Draft
+> **Status:** Aprobado
 > **Depends on:** SPEC 04 (Apartados: Pantalla de Listado), SPEC 10 (Nuevo Apartado), SPEC 11 (Detalle de Apartado), SPEC 13 (Historial de Pedidos de Productos), SPEC 14 (Historial de Pedidos de Manualidades)
 > **Date:** 2026-09-29
 > **Objective:** Los apartados cuyo saldo llega a $0 salen del listado principal y viven en una vista de Historial de solo lectura, con fecha de cierre, buscador, rango de fechas y borrado definitivo a los 21 días, igual que los módulos 1 y 2 pero con una transición al historial que nadie marca a mano.
