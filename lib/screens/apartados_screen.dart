@@ -5,6 +5,7 @@ import '../models/apartado.dart';
 import '../theme/app_colors.dart';
 import '../widgets/validacion_pedido.dart';
 import 'apartado_detalle_screen.dart';
+import 'historial_apartados_screen.dart';
 import 'nuevo_apartado_screen.dart';
 
 class ApartadosScreen extends StatefulWidget {
@@ -43,7 +44,11 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
                 _rangoFechas!.end.add(const Duration(days: 1)),
               ));
 
-      return coincideCliente && coincideEstado && coincideFecha;
+      return coincideCliente &&
+          coincideEstado &&
+          coincideFecha &&
+          // Los liquidados viven en el historial, no en el listado principal.
+          !apartado.esCerrado;
     }).toList();
   }
 
@@ -85,7 +90,21 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
     final apartados = _apartadosFiltrados;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Apartados')),
+      appBar: AppBar(
+        title: const Text('Apartados'),
+        actions: [
+          IconButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const HistorialApartadosScreen(),
+              ),
+            ),
+            tooltip: 'Historial',
+            icon: const Icon(Icons.history),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(

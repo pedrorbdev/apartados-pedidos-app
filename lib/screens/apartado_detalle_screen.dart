@@ -36,6 +36,7 @@ class _ApartadoDetalleScreenState extends State<ApartadoDetalleScreen>
   late final List<Abono> _abonosInicial;
   bool _camposModificados = false;
   bool _intentoGuardar = false;
+  late final bool _liquidadoAlAbrir;
 
   // null cuando el total cubre lo ya abonado; el mensaje se muestra en el
   // SnackBar y la barra de "Total del apartado" lleva una versión de una línea.
@@ -67,6 +68,16 @@ class _ApartadoDetalleScreenState extends State<ApartadoDetalleScreen>
   // setState, así que solo faltaba el vencimiento.
   Apartado get _vista => _apartado.copyWith(vencimiento: _vencimiento);
 
+  // El sello se escribe una sola vez: el día en que el saldo pasa de un valor
+  // pendiente a cero. Un apartado que ya venía liquidado al abrir conserva el
+  // sello que tenía, o su ausencia, y no se re-data.
+  DateTime? get _fechaCierreAlGuardar {
+    final sello = _apartado.fechaCierre;
+    if (sello != null) return sello;
+    if (_liquidadoAlAbrir || !_apartado.esCerrado) return null;
+    return DateTime.now();
+  }
+
   bool get _productosDistintos {
     final productos = _apartado.productos;
     if (productos.length != _productosInicial.length) {
@@ -88,6 +99,7 @@ class _ApartadoDetalleScreenState extends State<ApartadoDetalleScreen>
   void initState() {
     super.initState();
     _apartado = widget.apartado;
+    _liquidadoAlAbrir = _apartado.esCerrado;
     _vencimiento = _apartado.vencimiento;
     _vencimientoInicial = _vencimiento;
     _clienteController = TextEditingController(text: _apartado.cliente);
@@ -302,6 +314,7 @@ class _ApartadoDetalleScreenState extends State<ApartadoDetalleScreen>
         vencimiento: _vencimiento,
         productos: List.unmodifiable(_apartado.productos),
         abonos: List.unmodifiable(_apartado.abonos),
+        fechaCierre: _fechaCierreAlGuardar,
       ),
     );
   }

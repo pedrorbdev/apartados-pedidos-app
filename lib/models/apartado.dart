@@ -27,6 +27,8 @@ enum ApartadoEstado {
   }
 }
 
+const Object _sinCambio = Object();
+
 class Apartado {
   final String id;
   final String cliente;
@@ -37,6 +39,10 @@ class Apartado {
   final List<ProductoApartado> productos;
   final List<Abono> abonos;
 
+  /// Sello de auditoría: cuándo pasó al historial. Nulo mientras el apartado
+  /// tiene saldo pendiente. No es editable ni se muestra fuera del historial.
+  final DateTime? fechaCierre;
+
   const Apartado({
     required this.id,
     required this.cliente,
@@ -46,6 +52,7 @@ class Apartado {
     this.telefono = '',
     this.productos = const [],
     this.abonos = const [],
+    this.fechaCierre,
   });
 
   // id, creadoPor y fechaCreacion quedan fuera: son de auditoría y el id es la
@@ -57,6 +64,7 @@ class Apartado {
     DateTime? vencimiento,
     List<ProductoApartado>? productos,
     List<Abono>? abonos,
+    Object? fechaCierre = _sinCambio,
   }) {
     return Apartado(
       id: id,
@@ -67,6 +75,9 @@ class Apartado {
       telefono: telefono ?? this.telefono,
       productos: productos ?? this.productos,
       abonos: abonos ?? this.abonos,
+      fechaCierre: fechaCierre == _sinCambio
+          ? this.fechaCierre
+          : fechaCierre as DateTime?,
     );
   }
 
@@ -127,4 +138,8 @@ class Apartado {
     }
     return ApartadoEstado.activo;
   }
+
+  // En un apartado el estado nunca se guarda: se deriva del saldo, así que el
+  // historial tiene que leer el mismo criterio que el listado y el badge.
+  bool get esCerrado => estado == ApartadoEstado.liquidado;
 }

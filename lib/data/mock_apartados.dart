@@ -42,6 +42,7 @@ final mockApartados = <Apartado>[
       Abono(fecha: DateTime(2026, 6, 1), monto: 750),
       Abono(fecha: DateTime(2026, 7, 15), monto: 750),
     ],
+    fechaCierre: DateTime(2026, 9, 25),
   ),
   Apartado(
     id: 'A-004',
