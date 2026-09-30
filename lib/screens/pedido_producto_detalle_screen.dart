@@ -281,7 +281,12 @@ class _PedidoProductoDetalleScreenState
     if (!confirmado || !mounted) {
       return;
     }
-    setState(() => _pedido = _pedido.copyWith(estado: nuevoEstado));
+    setState(
+      () => _pedido = _pedido.copyWith(
+        estado: nuevoEstado,
+        fechaCierre: DateTime.now(),
+      ),
+    );
   }
 
   Future<void> _guardar() async {

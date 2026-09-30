@@ -4,6 +4,7 @@ import '../data/mock_pedidos_productos.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
 import '../widgets/validacion_pedido.dart';
+import 'historial_pedidos_screen.dart';
 import 'nuevo_pedido_producto_screen.dart';
 import 'pedido_producto_detalle_screen.dart';
 
@@ -91,7 +92,21 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
   Widget build(BuildContext context) {
     final registros = _filtrados;
     return Scaffold(
-      appBar: AppBar(title: const Text('Pedidos de Productos')),
+      appBar: AppBar(
+        title: const Text('Pedidos de Productos'),
+        actions: [
+          IconButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const HistorialPedidosScreen(),
+              ),
+            ),
+            tooltip: 'Historial',
+            icon: const Icon(Icons.history),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(

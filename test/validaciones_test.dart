@@ -13,12 +13,14 @@ import 'package:pedidos_apartados_app/models/producto_manualidad.dart';
 import 'package:pedidos_apartados_app/screens/abono_pedido_screen.dart';
 import 'package:pedidos_apartados_app/screens/apartado_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/apartados_screen.dart';
+import 'package:pedidos_apartados_app/screens/historial_pedidos_screen.dart';
 import 'package:pedidos_apartados_app/screens/manualidad_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/manualidades_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_apartado_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_manualidad_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_producto_screen.dart';
 import 'package:pedidos_apartados_app/screens/pedido_producto_detalle_screen.dart';
+import 'package:pedidos_apartados_app/screens/pedido_producto_historial_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/pedidos_productos_screen.dart';
 import 'package:pedidos_apartados_app/screens/producto_apartado_screen.dart';
 import 'package:pedidos_apartados_app/screens/producto_manualidad_screen.dart';
@@ -766,6 +768,99 @@ void main() {
       expect(copia.id, 'A-001');
       expect(copia.creadoPor, 'Vendedor');
       expect(copia.fechaCreacion, DateTime(2026, 9, 18));
+    });
+
+    test('el copyWith sella la fecha de cierre y la conserva', () {
+      final pedido = pedidoConFecha(DateTime(2026));
+
+      final sellado = pedido.copyWith(fechaCierre: DateTime(2026, 9, 28));
+      expect(sellado.fechaCierre, DateTime(2026, 9, 28));
+
+      final editado = sellado.copyWith(cliente: 'Ana Ruiz');
+      expect(editado.fechaCierre, DateTime(2026, 9, 28));
+    });
+
+    test('el copyWith limpia la fecha de cierre', () {
+      final sellado = pedidoConFecha(DateTime(2026))
+          .copyWith(fechaCierre: DateTime(2026, 9, 28));
+
+      expect(sellado.copyWith(fechaCierre: null).fechaCierre, isNull);
+    });
+
+    test('la purga borra lo cerrado hace más de 21 días', () {
+      final lista = [
+        pedidoConFecha(DateTime(2026)).copyWith(
+          estado: EstadoPedido.entregado,
+          fechaCierre: DateTime(2026, 1, 1),
+        ),
+      ];
+
+      depurarHistorial(lista, ahora: DateTime(2026, 1, 23));
+
+      expect(lista, isEmpty);
+    });
+
+    test('la purga conserva exactamente el día 21', () {
+      final cierre = DateTime(2026, 1, 1);
+      final lista = [
+        pedidoConFecha(DateTime(2026))
+            .copyWith(estado: EstadoPedido.entregado, fechaCierre: cierre),
+      ];
+
+      depurarHistorial(
+        lista,
+        ahora: cierre.add(const Duration(days: diasEnHistorial)),
+      );
+
+      expect(lista, hasLength(1));
+    });
+
+    test('la purga conserva lo cerrado hace poco', () {
+      final lista = [
+        pedidoConFecha(DateTime(2026)).copyWith(
+          estado: EstadoPedido.cancelado,
+          fechaCierre: DateTime(2026, 2, 1),
+        ),
+      ];
+
+      depurarHistorial(lista, ahora: DateTime(2026, 2, 10));
+
+      expect(lista, hasLength(1));
+    });
+
+    test('la purga deja intactos los pedidos abiertos', () {
+      final lista = [pedidoConFecha(DateTime(2020))];
+
+      depurarHistorial(lista, ahora: DateTime(2026, 1, 23));
+
+      expect(lista, hasLength(1));
+    });
+
+    test('un cerrado sin fecha de cierre nunca se purga', () {
+      final lista = [
+        pedidoConFecha(DateTime(2026)).copyWith(estado: EstadoPedido.entregado),
+      ];
+
+      expect(lista.single.vencidoEnHistorial(DateTime(2030)), isFalse);
+
+      depurarHistorial(lista, ahora: DateTime(2030));
+
+      expect(lista, hasLength(1));
+    });
+
+    test('la purga solo se lleva los vencidos', () {
+      final lista = [
+        pedidoConFecha(DateTime(2026))
+            .copyWith(fechaCierre: DateTime(2026, 1, 1)),
+        pedidoConFecha(DateTime(2026))
+            .copyWith(fechaCierre: DateTime(2026, 9, 1)),
+        pedidoConFecha(DateTime(2026)),
+      ];
+
+      depurarHistorial(lista, ahora: DateTime(2026, 9, 20));
+
+      expect(lista, hasLength(2));
+      expect(lista.every((p) => p.fechaCierre != null), isFalse);
     });
   });
 
@@ -3745,6 +3840,496 @@ void main() {
 
       expect(find.text('¿Cancelar este pedido?'), findsNothing);
       expect(find.text('Cancelado'), findsOneWidget);
+    });
+  });
+
+  group('lista de historial', () {
+    tearDown(
+      () => mockPedidosProductos.removeWhere((p) => p.id.startsWith('tmp-')),
+    );
+
+    PedidoProducto cerradoTmp(
+      String sufijo, {
+      String cliente = 'Cliente de prueba',
+      String producto = 'Producto de prueba',
+      DateTime? solicitud,
+      DateTime? cierre,
+      EstadoPedido estado = EstadoPedido.entregado,
+    }) => PedidoProducto(
+      id: 'tmp-h$sufijo',
+      cliente: cliente,
+      producto: producto,
+      fechaSolicitada: solicitud ?? DateTime.now(),
+      usuarioCreador: 'Test',
+      estado: estado,
+      fechaCierre: cierre,
+    );
+
+    void vistaAlta(WidgetTester tester) {
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+    }
+
+    Future<void> abrirHistorial(WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: PedidosProductosScreen()),
+      );
+      await tester.pumpAndSettle();
+
+      final boton = find.byTooltip('Historial');
+      await tester.ensureVisible(boton);
+      await tester.pumpAndSettle();
+      await tester.tap(boton);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> aplicarRango(WidgetTester tester) async {
+      final botonFiltro = find.byTooltip('Filtrar por fechas');
+      await tester.ensureVisible(botonFiltro);
+      await tester.pumpAndSettle();
+      await tester.tap(botonFiltro);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('el botón del AppBar abre el historial', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: PedidosProductosScreen()),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Historial'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Historial'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Historial de pedidos'), findsOneWidget);
+      expect(find.byType(HistorialPedidosScreen), findsOneWidget);
+    });
+
+    testWidgets('lista los cerrados y deja fuera los abiertos', (tester) async {
+      await abrirHistorial(tester);
+
+      expect(find.text('Fernanda Castillo'), findsOneWidget);
+      expect(find.text('Carlos Ramírez'), findsNothing);
+      expect(find.text('Laura Gómez'), findsNothing);
+      expect(find.text('Pendiente'), findsNothing);
+      expect(find.text('Retrasado'), findsNothing);
+    });
+
+    testWidgets('la purga borra lo cerrado hace más de 21 días', (
+      tester,
+    ) async {
+      final viejo = cerradoTmp(
+        'viejo',
+        cliente: 'Cerrado hace mucho',
+        cierre: DateTime.now().subtract(const Duration(days: 30)),
+      );
+      final reciente = cerradoTmp(
+        'reciente',
+        cliente: 'Cerrado hace poco',
+        cierre: DateTime.now().subtract(const Duration(days: 5)),
+      );
+      mockPedidosProductos.addAll([viejo, reciente]);
+
+      await abrirHistorial(tester);
+
+      expect(find.text('Cerrado hace mucho'), findsNothing);
+      expect(find.text('Cerrado hace poco'), findsOneWidget);
+      expect(mockPedidosProductos, isNot(contains(viejo)));
+      expect(mockPedidosProductos, contains(reciente));
+    });
+
+    testWidgets('ordena por fecha de cierre descendente y deja los nulos al '
+        'final', (tester) async {
+      vistaAlta(tester);
+      final ahora = DateTime.now();
+      mockPedidosProductos.addAll([
+        cerradoTmp(
+          'reciente',
+          cliente: 'Cierre reciente',
+          cierre: ahora.subtract(const Duration(days: 2)),
+        ),
+        cerradoTmp(
+          'medio',
+          cliente: 'Cierre medio',
+          cierre: ahora.subtract(const Duration(days: 10)),
+        ),
+        cerradoTmp('nulo', cliente: 'Cierre sin fecha'),
+      ]);
+
+      await abrirHistorial(tester);
+
+      final yReciente = tester.getTopLeft(find.text('Cierre reciente')).dy;
+      final yMedio = tester.getTopLeft(find.text('Cierre medio')).dy;
+      final yNulo = tester.getTopLeft(find.text('Cierre sin fecha')).dy;
+      expect(yReciente, lessThan(yMedio));
+      expect(yMedio, lessThan(yNulo));
+    });
+
+    testWidgets('la tarjeta muestra la fecha de cierre y su copy sin fecha', (
+      tester,
+    ) async {
+      vistaAlta(tester);
+      final cierre = DateTime.now();
+      mockPedidosProductos.add(
+        cerradoTmp('cierre', cliente: 'Cliente con cierre', cierre: cierre),
+      );
+
+      await abrirHistorial(tester);
+
+      expect(find.text('Cerrado el ${formatearFecha(cierre)}'), findsOneWidget);
+      expect(find.text('Sin fecha de cierre'), findsOneWidget);
+    });
+
+    testWidgets('el buscador filtra por cliente y por producto', (
+      tester,
+    ) async {
+      mockPedidosProductos.add(
+        cerradoTmp(
+          'busqueda',
+          cliente: 'Cliente buscado',
+          producto: 'Producto buscado',
+          cierre: DateTime.now(),
+        ),
+      );
+
+      await abrirHistorial(tester);
+
+      await tester.enterText(
+        find.widgetWithIcon(TextField, Icons.search),
+        'Buscado',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Cliente buscado'), findsOneWidget);
+      expect(find.text('Fernanda Castillo'), findsNothing);
+
+      await tester.enterText(
+        find.widgetWithIcon(TextField, Icons.search),
+        'Producto buscado',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Cliente buscado'), findsOneWidget);
+    });
+
+    testWidgets('los chips son Todos, Entregado y Cancelado, y filtran', (
+      tester,
+    ) async {
+      mockPedidosProductos.add(
+        cerradoTmp('entregado', cliente: 'Cliente entregado'),
+      );
+
+      await abrirHistorial(tester);
+
+      expect(find.widgetWithText(ChoiceChip, 'Todos'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'Entregado'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'Cancelado'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'Pendiente'), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'Retrasado'), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'Pagado'), findsNothing);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Cancelado'));
+      await tester.pumpAndSettle();
+      expect(find.text('Fernanda Castillo'), findsOneWidget);
+      expect(find.text('Cliente entregado'), findsNothing);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Entregado'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cliente entregado'), findsOneWidget);
+      expect(find.text('Fernanda Castillo'), findsNothing);
+    });
+
+    testWidgets('el rango incluye un cierre cuya solicitud cae fuera', (
+      tester,
+    ) async {
+      final ahora = DateTime.now();
+      mockPedidosProductos.add(
+        cerradoTmp(
+          'rango',
+          cliente: 'Cliente del rango',
+          solicitud: DateTime(2014, 6, 1),
+          cierre: ahora,
+        ),
+      );
+
+      await abrirHistorial(tester);
+      await aplicarRango(tester);
+
+      expect(
+        find.text(
+          '${formatearFecha(DateTime(ahora.year, ahora.month, 1))} — '
+          '${formatearFecha(DateTime(ahora.year, ahora.month + 1, 1))}',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Cliente del rango'), findsOneWidget);
+    });
+
+    testWidgets('el rango excluye los cierres nulos', (tester) async {
+      await abrirHistorial(tester);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Cancelado'));
+      await tester.pumpAndSettle();
+      expect(find.text('Fernanda Castillo'), findsOneWidget);
+
+      await aplicarRango(tester);
+
+      expect(find.text('Fernanda Castillo'), findsNothing);
+      expect(
+        find.text('Ningún pedido coincide con los filtros'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('ofrece quitar filtros cuando nada coincide', (tester) async {
+      await abrirHistorial(tester);
+
+      await tester.enterText(
+        find.widgetWithIcon(TextField, Icons.search),
+        'no existe este cliente',
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Ningún pedido coincide con los filtros'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Quitar filtros'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Quitar filtros'), findsNothing);
+      expect(find.text('Fernanda Castillo'), findsOneWidget);
+    });
+
+    testWidgets('un historial sin registros muestra su copy', (tester) async {
+      final guardados = List<PedidoProducto>.from(mockPedidosProductos);
+      addTearDown(() {
+        mockPedidosProductos
+          ..clear()
+          ..addAll(guardados);
+      });
+      mockPedidosProductos.clear();
+
+      await abrirHistorial(tester);
+
+      expect(
+        find.text('Todavía no hay pedidos en el historial'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Usa este espacio para revisar los pedidos cerrados'),
+        findsOneWidget,
+      );
+      expect(find.text('Quitar filtros'), findsNothing);
+    });
+
+    testWidgets('tocar una card abre el detalle de solo lectura', (
+      tester,
+    ) async {
+      await abrirHistorial(tester);
+
+      await tester.tap(find.text('Fernanda Castillo'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Detalle del historial'), findsOneWidget);
+      expect(find.text('Resumen financiero'), findsOneWidget);
+      expect(find.text('Abonos (0)'), findsOneWidget);
+      expect(find.text('Sin abonos registrados'), findsOneWidget);
+    });
+  });
+
+  group('detalle del historial', () {
+    PedidoProducto cerrado(
+      String sufijo, {
+      DateTime? cierre,
+      double? costo,
+      double? anticipo,
+      List<Abono> abonos = const [],
+    }) => PedidoProducto(
+      id: 'tmp-d$sufijo',
+      cliente: 'Cliente del historial',
+      producto: 'Vestido de noche',
+      fechaSolicitada: DateTime(2026, 9, 1),
+      usuarioCreador: 'Ana Gómez',
+      estado: EstadoPedido.entregado,
+      costo: costo,
+      anticipo: anticipo,
+      fechaCierre: cierre ?? DateTime(2026, 9, 20),
+      abonos: abonos,
+    );
+
+    Future<void> abrirDetalle(
+      WidgetTester tester,
+      PedidoProducto pedido,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) =>
+                          PedidoProductoHistorialDetalleScreen(pedido: pedido),
+                    ),
+                  ),
+                  child: const Text('Abrir historial'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Abrir historial'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('muestra cabecera, resumen y abonos', (tester) async {
+      await abrirDetalle(
+        tester,
+        cerrado(
+          '1',
+          costo: 1000,
+          anticipo: 200,
+          abonos: [
+            Abono(fecha: DateTime(2026, 9, 5), monto: 150),
+            Abono(fecha: DateTime(2026, 9, 15), monto: 300),
+          ],
+        ),
+      );
+
+      expect(find.text('Detalle del historial'), findsOneWidget);
+      expect(find.text('Cliente del historial'), findsOneWidget);
+      expect(find.text('Vestido de noche'), findsOneWidget);
+      expect(find.text('Sin teléfono'), findsOneWidget);
+      expect(find.text('Registrado por: Ana Gómez'), findsOneWidget);
+      expect(find.text('tmp-d1 · Cerrado el 20/09/2026'), findsOneWidget);
+      expect(find.text('Resumen financiero'), findsOneWidget);
+      expect(find.text('Costo'), findsOneWidget);
+      expect(find.text('Anticipo'), findsOneWidget);
+      expect(find.text('\$1000.00'), findsOneWidget);
+      expect(find.text('\$200.00'), findsOneWidget);
+      expect(find.text('Total abonado'), findsOneWidget);
+      expect(find.text('\$450.00'), findsOneWidget);
+      expect(find.text('Saldo pendiente'), findsOneWidget);
+      expect(find.text('\$350.00'), findsOneWidget);
+      expect(find.text('Abonos (2)'), findsOneWidget);
+      expect(find.text('\$150.00'), findsOneWidget);
+      expect(find.text('\$300.00'), findsOneWidget);
+
+      final yReciente = tester.getTopLeft(find.text('15/09/2026')).dy;
+      final yAntiguo = tester.getTopLeft(find.text('05/09/2026')).dy;
+      expect(yReciente, lessThan(yAntiguo));
+    });
+
+    testWidgets('un cierre nulo se anuncia como tal', (tester) async {
+      final pedido = pedidoConFecha(DateTime(2026))
+          .copyWith(estado: EstadoPedido.cancelado);
+      await tester.pumpWidget(
+        MaterialApp(home: PedidoProductoHistorialDetalleScreen(pedido: pedido)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('${pedido.id} · Sin fecha de cierre'), findsOneWidget);
+      expect(find.text('Cancelado'), findsOneWidget);
+    });
+
+    testWidgets('avisa el saldo a favor del cliente', (tester) async {
+      await abrirDetalle(
+        tester,
+        cerrado(
+          '2',
+          costo: 150,
+          abonos: [Abono(fecha: DateTime(2026, 9, 3), monto: 200)],
+        ),
+      );
+
+      expect(find.text('Saldo a favor del cliente'), findsOneWidget);
+      expect(find.text('\$50.00'), findsOneWidget);
+      expect(
+        find.text(
+          'Hay más dinero pagado que el costo del pedido. Ajusta el costo, '
+          'el anticipo o elimina abonos para cuadrarlo.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('avisa que el pedido está pagado por completo', (tester) async {
+      await abrirDetalle(
+        tester,
+        cerrado(
+          '3',
+          costo: 100,
+          anticipo: 40,
+          abonos: [Abono(fecha: DateTime(2026, 9, 3), monto: 60)],
+        ),
+      );
+
+      expect(find.text('Estado de cuenta'), findsOneWidget);
+      expect(find.text('\$0.00'), findsOneWidget);
+      expect(find.text('El pedido está pagado por completo.'), findsOneWidget);
+    });
+
+    testWidgets('avisa que no hay costo definido', (tester) async {
+      await abrirDetalle(
+        tester,
+        cerrado(
+          '4',
+          anticipo: 80,
+          abonos: [
+            Abono(fecha: DateTime(2026, 9, 3), monto: 30),
+            Abono(fecha: DateTime(2026, 9, 8), monto: 20),
+          ],
+        ),
+      );
+
+      expect(find.text('Sin costo definido'), findsOneWidget);
+      expect(find.text('Anticipo'), findsOneWidget);
+      expect(find.text('\$80.00'), findsOneWidget);
+      expect(find.text('Total abonado'), findsOneWidget);
+      expect(find.text('\$50.00'), findsOneWidget);
+      expect(
+        find.text(
+          'El pedido no tiene costo definido, los abonos solo se acumulan.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('no ofrece controles ni pide confirmar al salir', (
+      tester,
+    ) async {
+      await abrirDetalle(tester, cerrado('5', costo: 500));
+
+      expect(find.byType(TextFormField), findsNothing);
+      expect(find.byType(OutlinedButton), findsNothing);
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.text('Guardar cambios'), findsNothing);
+      expect(find.text('Marcar como entregado'), findsNothing);
+      expect(find.text('Marcar como cancelado'), findsNothing);
+      expect(find.text('Agregar abono'), findsNothing);
+      expect(find.byTooltip('Eliminar abono'), findsNothing);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Descartar cambios'), findsNothing);
+      expect(
+        find.text('Hay cambios sin guardar. Si sales ahora se perderán.'),
+        findsNothing,
+      );
+      expect(find.byType(PedidoProductoHistorialDetalleScreen), findsNothing);
     });
   });
 }

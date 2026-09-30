@@ -25,6 +25,9 @@ extension EstadoPedidoLabel on EstadoPedido {
 
 const Object _sinCambio = Object();
 
+/// Días que un pedido cerrado permanece en el historial antes de la purga.
+const int diasEnHistorial = 21;
+
 class PedidoProducto {
   final String id;
   final String cliente;
@@ -38,6 +41,10 @@ class PedidoProducto {
   final String? nota;
   final List<Abono> abonos;
 
+  /// Sello de auditoría: cuándo pasó al historial. Nulo mientras el pedido
+  /// está abierto. No es editable ni se muestra fuera del historial.
+  final DateTime? fechaCierre;
+
   const PedidoProducto({
     required this.id,
     required this.cliente,
@@ -50,6 +57,7 @@ class PedidoProducto {
     this.anticipo,
     this.nota,
     this.abonos = const [],
+    this.fechaCierre,
   });
 
   PedidoProducto copyWith({
@@ -62,6 +70,7 @@ class PedidoProducto {
     Object? anticipo = _sinCambio,
     Object? nota = _sinCambio,
     List<Abono>? abonos,
+    Object? fechaCierre = _sinCambio,
   }) {
     return PedidoProducto(
       id: id,
@@ -75,6 +84,9 @@ class PedidoProducto {
       anticipo: anticipo == _sinCambio ? this.anticipo : anticipo as double?,
       nota: nota == _sinCambio ? this.nota : nota as String?,
       abonos: abonos ?? this.abonos,
+      fechaCierre: fechaCierre == _sinCambio
+          ? this.fechaCierre
+          : fechaCierre as DateTime?,
     );
   }
 
@@ -127,4 +139,19 @@ class PedidoProducto {
 
   static double redondearMonto(double monto) =>
       (monto * 100).roundToDouble() / 100;
+
+  /// `true` cuando pasaron más de [diasEnHistorial] días desde el cierre.
+  /// Un cierre nulo nunca vence.
+  bool vencidoEnHistorial(DateTime ahora) {
+    final cierre = fechaCierre;
+    if (cierre == null) return false;
+    return ahora.isAfter(cierre.add(const Duration(days: diasEnHistorial)));
+  }
+}
+
+/// Elimina de [registros] los cerrados que llevan más de 21 días en el
+/// historial. [ahora] es inyectable para las pruebas.
+void depurarHistorial(List<PedidoProducto> registros, {DateTime? ahora}) {
+  final momento = ahora ?? DateTime.now();
+  registros.removeWhere((p) => p.vencidoEnHistorial(momento));
 }

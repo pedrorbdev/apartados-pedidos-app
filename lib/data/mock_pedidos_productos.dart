@@ -49,6 +49,7 @@ final mockPedidosProductos = <PedidoProducto>[
     usuarioCreador: 'Ana Gómez',
     telefono: '+52 55 2233 4455',
     estado: EstadoPedido.entregado,
+    fechaCierre: DateTime(2026, 9, 22),
   ),
   PedidoProducto(
     id: 'p005',
@@ -91,6 +92,7 @@ final mockPedidosProductos = <PedidoProducto>[
     fechaSolicitada: DateTime(2026, 9, 8),
     usuarioCreador: 'Juan Pérez',
     estado: EstadoPedido.entregado,
+    fechaCierre: DateTime(2026, 9, 15),
   ),
   PedidoProducto(
     id: 'p009',
@@ -112,5 +114,15 @@ final mockPedidosProductos = <PedidoProducto>[
     usuarioCreador: 'Ana Gómez',
     telefono: '+52 55 6677 8899',
     estado: EstadoPedido.pendiente,
+  ),
+  PedidoProducto(
+    id: 'p011',
+    cliente: 'Héctor Nieto',
+    producto: 'Mochila de viaje',
+    fechaSolicitada: DateTime(2026, 8, 10),
+    usuarioCreador: 'Ana Gómez',
+    telefono: '+52 55 7788 9900',
+    estado: EstadoPedido.cancelado,
+    fechaCierre: DateTime(2026, 8, 20),
   ),
 ];
