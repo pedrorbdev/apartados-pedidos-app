@@ -7,6 +7,22 @@ String? validarObligatorio(String? valor) {
   return null;
 }
 
+final _patronTelefono = RegExp(r"^\+?[\d ().-]*\d[\d ().-]*$");
+
+String? validarTelefono(String? valor) {
+  final texto = valor?.trim() ?? '';
+  if (texto.isEmpty) {
+    return 'Este campo es obligatorio';
+  }
+  if (!_patronTelefono.hasMatch(texto)) {
+    return 'Usa solo números, +, espacios, guiones, puntos o paréntesis';
+  }
+  if (texto.replaceAll(RegExp(r'\D'), '').length < 10) {
+    return 'El teléfono debe tener al menos 10 dígitos';
+  }
+  return null;
+}
+
 double? parseMonto(String? valor) {
   final texto = valor?.trim() ?? '';
   if (texto.isEmpty) return null;

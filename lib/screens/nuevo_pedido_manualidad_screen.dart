@@ -254,7 +254,7 @@ class _NuevoPedidoManualidadScreenState
               const SizedBox(height: 16),
               TextFormField(
                 controller: _telefonoController,
-                validator: validarObligatorio,
+                validator: validarTelefono,
                 keyboardType: TextInputType.phone,
                 decoration: _decoration(
                   'Teléfono',

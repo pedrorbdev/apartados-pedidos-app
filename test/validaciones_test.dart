@@ -102,7 +102,7 @@ Future<void> _abrirDetalle(WidgetTester tester, PedidoProducto pedido) async {
 
 Future<void> _llenarNuevo(WidgetTester tester) async {
   await tester.enterText(campo('Cliente'), 'Ana');
-  await tester.enterText(campo('Teléfono'), '555');
+  await tester.enterText(campo('Teléfono'), '5512345678');
   await tester.enterText(campo('Producto'), 'Vaso');
   await tester.pumpAndSettle();
 }
@@ -1060,6 +1060,60 @@ void main() {
     });
   });
 
+  group('teléfono', () {
+    test('el vacío sigue siendo obligatorio', () {
+      expect(validarTelefono(null), 'Este campo es obligatorio');
+      expect(validarTelefono(''), 'Este campo es obligatorio');
+      expect(validarTelefono('   '), 'Este campo es obligatorio');
+    });
+
+    test('acepta dígitos, el más inicial y separadores comunes', () {
+      expect(validarTelefono('5512345678'), isNull);
+      expect(validarTelefono('55 1234 5678'), isNull);
+      expect(validarTelefono('55-1234-5678'), isNull);
+      expect(validarTelefono('(55) 1234 5678'), isNull);
+      expect(validarTelefono('55.1234.5678'), isNull);
+      expect(validarTelefono('+52 55 1234 5678'), isNull);
+    });
+
+    test('exige al menos 10 dígitos', () {
+      expect(
+        validarTelefono('555'),
+        'El teléfono debe tener al menos 10 dígitos',
+      );
+      expect(
+        validarTelefono('123456789'),
+        'El teléfono debe tener al menos 10 dígitos',
+      );
+      expect(
+        validarTelefono('55 1234'),
+        'El teléfono debe tener al menos 10 dígitos',
+      );
+      expect(validarTelefono('(55) 1234-5678'), isNull);
+    });
+
+    test('rechaza letras y símbolos', () {
+      expect(validarTelefono('abc'), isNotNull);
+      expect(validarTelefono('55!1234'), isNotNull);
+      expect(validarTelefono('55*12'), isNotNull);
+      expect(validarTelefono('55,12'), isNotNull);
+      expect(validarTelefono('55#12'), isNotNull);
+      expect(validarTelefono('55?12'), isNotNull);
+    });
+
+    test('el más solo es válido al inicio', () {
+      expect(validarTelefono('55+1234'), isNotNull);
+      expect(validarTelefono('++55'), isNotNull);
+      expect(validarTelefono('+52 55 1234 5678'), isNull);
+    });
+
+    test('exige al menos un dígito', () {
+      expect(validarTelefono('+'), isNotNull);
+      expect(validarTelefono('()'), isNotNull);
+      expect(validarTelefono('- -'), isNotNull);
+    });
+  });
+
   group('alta de pedido', () {
     testWidgets('el anticipo se pide antes que el costo', (tester) async {
       await _abrirNuevo(tester);
@@ -1181,6 +1235,24 @@ void main() {
         DefaultTextStyle.of(tester.element(error)).style.color,
         Theme.of(tester.element(error)).colorScheme.error,
       );
+    });
+
+    testWidgets('rechaza un teléfono con letras y avisa el formato', (
+      tester,
+    ) async {
+      await _abrirNuevo(tester);
+      await tester.enterText(campo('Cliente'), 'Ana');
+      await tester.enterText(campo('Teléfono'), 'abc');
+      await tester.enterText(campo('Producto'), 'Vaso');
+      await tester.pumpAndSettle();
+
+      await _tappingGuardar(tester, 'Guardar');
+
+      expect(
+        find.text('Usa solo números, +, espacios, guiones, puntos o paréntesis'),
+        findsOneWidget,
+      );
+      expect(find.text('Nuevo Pedido'), findsOneWidget);
     });
   });
 
@@ -1340,7 +1412,7 @@ void main() {
     ) async {
       final resultado = await _crearManualidad(tester, (tester) async {
         await tester.enterText(campo('Cliente'), 'Ana');
-        await tester.enterText(campo('Teléfono'), '555');
+        await tester.enterText(campo('Teléfono'), '5512345678');
         await tester.ensureVisible(find.byType(Switch));
         await tester.pumpAndSettle();
         await tester.tap(find.byType(Switch));
@@ -1378,7 +1450,7 @@ void main() {
     testWidgets('guarda el anticipo capturado en el alta', (tester) async {
       final resultado = await _crearManualidad(tester, (tester) async {
         await tester.enterText(campo('Cliente'), 'Ana');
-        await tester.enterText(campo('Teléfono'), '555');
+        await tester.enterText(campo('Teléfono'), '5512345678');
         await _tappingAgregarProducto(
           tester,
           nombre: 'Vaso',
@@ -1403,7 +1475,7 @@ void main() {
     testWidgets('guarda varios productos y resume el pedido', (tester) async {
       final resultado = await _crearManualidad(tester, (tester) async {
         await tester.enterText(campo('Cliente'), 'Ana');
-        await tester.enterText(campo('Teléfono'), '555');
+        await tester.enterText(campo('Teléfono'), '5512345678');
         await _tappingAgregarProducto(tester, nombre: 'Vaso', costo: '500');
         await _tappingAgregarProducto(tester, nombre: 'Abanico', costo: '200');
         await _tappingAgregarProducto(tester, nombre: 'Llavero');
@@ -1419,7 +1491,7 @@ void main() {
     ) async {
       final resultado = await _crearManualidad(tester, (tester) async {
         await tester.enterText(campo('Cliente'), 'Ana');
-        await tester.enterText(campo('Teléfono'), '555');
+        await tester.enterText(campo('Teléfono'), '5512345678');
         await _tappingAgregarProducto(tester, costo: '500');
         await tester.ensureVisible(find.byType(Switch));
         await tester.pumpAndSettle();
@@ -1430,6 +1502,23 @@ void main() {
       expect(resultado?.costoCalculado, 500);
       expect(resultado?.pagado, isTrue);
       expect(resultado?.anticipo, isNull);
+    });
+
+    testWidgets('rechaza un teléfono corto y permanece en el alta', (
+      tester,
+    ) async {
+      final resultado = await _crearManualidad(tester, (tester) async {
+        await tester.enterText(campo('Cliente'), 'Ana');
+        await tester.enterText(campo('Teléfono'), '123');
+        await _tappingAgregarProducto(tester, nombre: 'Vaso', costo: '500');
+      });
+
+      expect(
+        find.text('El teléfono debe tener al menos 10 dígitos'),
+        findsOneWidget,
+      );
+      expect(resultado, isNull);
+      expect(find.text('Nuevo Pedido'), findsOneWidget);
     });
 
     testWidgets('marcar los campos vacíos no mueve el formulario', (
@@ -1648,7 +1737,7 @@ void main() {
     ) async {
       final resultado = await _crearApartado(tester, (tester) async {
         await tester.enterText(campo('Cliente'), 'Ana');
-        await tester.enterText(campo('Teléfono'), '555');
+        await tester.enterText(campo('Teléfono'), '5512345678');
         await _tappingAgregarProductoApartado(tester, costo: '500');
         await tester.ensureVisible(campo('Vencimiento'));
         await tester.pumpAndSettle();
@@ -1804,7 +1893,7 @@ void main() {
     ) async {
       final resultado = await _crearApartado(tester, (tester) async {
         await tester.enterText(campo('Cliente'), 'Ana');
-        await tester.enterText(campo('Teléfono'), '555');
+        await tester.enterText(campo('Teléfono'), '5512345678');
         await _tappingAgregarProductoApartado(
           tester,
           nombre: 'Licuadora',
@@ -1818,7 +1907,7 @@ void main() {
 
       expect(resultado?.id, 'A-013');
       expect(resultado?.cliente, 'Ana');
-      expect(resultado?.telefono, '555');
+      expect(resultado?.telefono, '5512345678');
       expect(resultado?.creadoPor, usuarioDemo);
       expect(resultado?.total, 500);
       expect(resultado?.saldo, 300);
@@ -1831,10 +1920,27 @@ void main() {
       expect(resultado?.fechaCreacion.isAfter(DateTime(2020)), isTrue);
     });
 
+    testWidgets('rechaza un teléfono corto y permanece en el alta', (
+      tester,
+    ) async {
+      final resultado = await _crearApartado(tester, (tester) async {
+        await tester.enterText(campo('Cliente'), 'Ana');
+        await tester.enterText(campo('Teléfono'), '123');
+        await _tappingAgregarProductoApartado(tester, costo: '500');
+      });
+
+      expect(
+        find.text('El teléfono debe tener al menos 10 dígitos'),
+        findsOneWidget,
+      );
+      expect(resultado, isNull);
+      expect(find.text('Nuevo Apartado'), findsOneWidget);
+    });
+
     testWidgets('guarda varios productos y resume el apartado', (tester) async {
       final resultado = await _crearApartado(tester, (tester) async {
         await tester.enterText(campo('Cliente'), 'Ana');
-        await tester.enterText(campo('Teléfono'), '555');
+        await tester.enterText(campo('Teléfono'), '5512345678');
         await _tappingAgregarProductoApartado(tester, costo: '500');
         await _tappingAgregarProductoApartado(
           tester,
@@ -1858,7 +1964,7 @@ void main() {
     ) async {
       final resultado = await _crearApartado(tester, (tester) async {
         await tester.enterText(campo('Cliente'), 'Ana');
-        await tester.enterText(campo('Teléfono'), '555');
+        await tester.enterText(campo('Teléfono'), '5512345678');
         await _tappingAgregarProductoApartado(tester, costo: '500');
         await tester.ensureVisible(campo('Abono inicial (opcional)'));
         await tester.enterText(campo('Abono inicial (opcional)'), '500');
@@ -2095,7 +2201,7 @@ void main() {
         expect(find.text('Nuevo Apartado'), findsOneWidget);
 
         await tester.enterText(campo('Cliente'), 'Ana');
-        await tester.enterText(campo('Teléfono'), '555');
+        await tester.enterText(campo('Teléfono'), '5512345678');
         await _tappingAgregarProductoApartado(tester, costo: '1234');
         await _tappingGuardar(tester, 'Guardar');
         await tester.pumpAndSettle();
@@ -2214,6 +2320,21 @@ void main() {
         find.text('Revisa los campos marcados antes de guardar'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('rechaza un teléfono con símbolos', (tester) async {
+      final pedido = pedidoConFecha(DateTime(2026)).copyWith(telefono: '555');
+      await _abrirDetalle(tester, pedido);
+      await tester.enterText(campo('Teléfono'), '555!1234');
+      await tester.pumpAndSettle();
+
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(
+        find.text('Usa solo números, +, espacios, guiones, puntos o paréntesis'),
+        findsOneWidget,
+      );
+      expect(find.text('Detalle del pedido'), findsOneWidget);
     });
 
     testWidgets('avisa en el anticipo cuando supera el costo', (tester) async {
@@ -2382,13 +2503,13 @@ void main() {
 
   group('detalle de manualidad', () {
     Manualidad conSaldo() => manualidadConFecha(DateTime(2027, 12, 1)).copyWith(
-      telefono: '555',
+      telefono: '5512345678',
       anticipo: 150.0,
       productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
     );
 
     Manualidad sinCosto() => manualidadConFecha(DateTime(2027, 12, 1)).copyWith(
-      telefono: '555',
+      telefono: '5512345678',
       productos: const [ProductoManualidad(nombre: 'Vaso')],
     );
 
@@ -2406,6 +2527,24 @@ void main() {
 
       expect(find.text('Detalle del pedido'), findsOneWidget);
       expect(find.text('Registrado por: María López'), findsOneWidget);
+    });
+
+    testWidgets('rechaza un teléfono corto y permanece en el detalle', (
+      tester,
+    ) async {
+      final salida = await _abrirDetalleManualidad(
+        tester,
+        conSaldo().copyWith(telefono: '123'),
+      );
+
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(
+        find.text('El teléfono debe tener al menos 10 dígitos'),
+        findsOneWidget,
+      );
+      expect(salida(), isNull);
+      expect(find.text('Detalle del pedido'), findsOneWidget);
     });
 
     testWidgets('el saldo baja exactamente por el monto de cada abono', (
@@ -2758,7 +2897,7 @@ void main() {
       final salida = await _abrirDetalleManualidad(
         tester,
         manualidadConFecha(DateTime(2026)).copyWith(
-          telefono: '555',
+          telefono: '5512345678',
           productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
         ),
       );
@@ -2784,7 +2923,7 @@ void main() {
       final salida = await _abrirDetalleManualidad(
         tester,
         manualidadConFecha(vencido).copyWith(
-          telefono: '555',
+          telefono: '5512345678',
           productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
         ),
       );
@@ -2987,7 +3126,7 @@ void main() {
       final salida = await _abrirDetalleManualidad(
         tester,
         manualidadConFecha(DateTime(2027, 12, 1)).copyWith(
-          telefono: '555',
+          telefono: '5512345678',
           anticipo: 150.0,
           productos: const [
             ProductoManualidad(nombre: 'Vaso', costo: 450),
@@ -3016,7 +3155,7 @@ void main() {
       expect(find.text('Descartar cambios'), findsNothing);
       expect(find.text('Detalle del pedido'), findsNothing);
       expect(salida()?.cliente, 'Ana Actualizada');
-      expect(salida()?.telefono, '555');
+      expect(salida()?.telefono, '5512345678');
       expect(salida()?.estado, EstadoManualidad.completado);
       expect(salida()?.anticipo, 150);
       expect(salida()?.producto, 'Maceta y 1 más');
@@ -3274,6 +3413,24 @@ void main() {
         find.descendant(of: cabecera, matching: find.text('+52 55 1122 3344')),
         findsOneWidget,
       );
+    });
+
+    testWidgets('rechaza un teléfono corto y permanece en el detalle', (
+      tester,
+    ) async {
+      final salida = await _abrirDetalleApartado(
+        tester,
+        conSaldo().copyWith(telefono: '123'),
+      );
+
+      await _tappingGuardar(tester, 'Guardar cambios');
+
+      expect(
+        find.text('El teléfono debe tener al menos 10 dígitos'),
+        findsOneWidget,
+      );
+      expect(salida(), isNull);
+      expect(find.text('Detalle del apartado'), findsOneWidget);
     });
 
     testWidgets('el resumen financiero muestra total, abonado y saldo', (

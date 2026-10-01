@@ -31,7 +31,7 @@ final manualidadConSaldo = Manualidad(
   estado: EstadoManualidad.pendiente,
   creadoPor: 'Test',
   createdAt: DateTime(2026),
-  telefono: '555',
+  telefono: '5512345678',
   anticipo: 150,
   pagado: false,
   productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
@@ -47,7 +47,7 @@ final apartadoConSaldo = Apartado(
   creadoPor: 'Test',
   fechaCreacion: DateTime(2026, 1, 15),
   vencimiento: DateTime(2027, 3, 1),
-  telefono: '555',
+  telefono: '5512345678',
   productos: const [ProductoApartado(nombre: 'Licuadora', costo: 1200)],
 );
 
@@ -337,7 +337,7 @@ void main() {
       await tester.tap(find.text('abrir'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).at(0), 'Ana');
-      await tester.enterText(find.byType(TextFormField).at(1), '555');
+      await tester.enterText(find.byType(TextFormField).at(1), '5512345678');
       await tester.enterText(find.byType(TextFormField).at(2), 'Vaso');
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Guardar'));
@@ -615,7 +615,7 @@ void main() {
       );
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Teléfono'),
-        '555',
+        '5512345678',
       );
       await _agregarProductoApartado(tester);
       await tester.ensureVisible(find.text('Guardar'));
@@ -626,7 +626,7 @@ void main() {
       expect(find.text('Nuevo Apartado'), findsNothing);
       expect(find.text('abrir'), findsOneWidget);
       expect(salida()?.cliente, 'Ana');
-      expect(salida()?.telefono, '555');
+      expect(salida()?.telefono, '5512345678');
       expect(salida()?.total, 500);
     });
   });

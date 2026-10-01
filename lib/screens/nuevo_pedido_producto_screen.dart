@@ -192,7 +192,7 @@ class _NuevoPedidoProductoScreenState extends State<NuevoPedidoProductoScreen>
               const SizedBox(height: 16),
               TextFormField(
                 controller: _telefonoController,
-                validator: validarObligatorio,
+                validator: validarTelefono,
                 errorBuilder: errorReservado,
                 keyboardType: TextInputType.phone,
                 decoration: decoracionCampo('Teléfono', Icons.phone_outlined),

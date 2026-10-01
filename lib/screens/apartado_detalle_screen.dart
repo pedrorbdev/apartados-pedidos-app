@@ -362,7 +362,7 @@ class _ApartadoDetalleScreenState extends State<ApartadoDetalleScreen>
               const SizedBox(height: 16),
               TextFormField(
                 controller: _telefonoController,
-                validator: validarObligatorio,
+                validator: validarTelefono,
                 keyboardType: TextInputType.phone,
                 decoration: _decoration('Teléfono', Icons.phone_outlined),
               ),
