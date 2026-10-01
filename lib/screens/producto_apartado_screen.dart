@@ -145,7 +145,7 @@ class _ProductoApartadoScreenState extends State<ProductoApartadoScreen>
                 decoration: _decoration(
                   'Nombre del producto',
                   Icons.inventory_2_outlined,
-                  helper: 'Ej. licuadora',
+                  helper: '',
                 ),
               ),
               const SizedBox(height: 16),
@@ -158,7 +158,7 @@ class _ProductoApartadoScreenState extends State<ProductoApartadoScreen>
                 decoration: _decoration(
                   'Costo',
                   Icons.attach_money,
-                  helper: 'Ej. 1500.50',
+                  helper: '',
                 ),
               ),
               const SizedBox(height: 16),
@@ -170,7 +170,7 @@ class _ProductoApartadoScreenState extends State<ProductoApartadoScreen>
                 decoration: _decoration(
                   'Nota (opcional)',
                   Icons.notes_outlined,
-                  helper: 'Detalles de este producto',
+                  helper: '',
                   multilinea: true,
                 ),
               ),

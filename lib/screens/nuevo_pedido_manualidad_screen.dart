@@ -248,7 +248,7 @@ class _NuevoPedidoManualidadScreenState
                 decoration: _decoration(
                   'Cliente',
                   Icons.person_outline,
-                  helper: 'Nombre de quien hace el pedido',
+                  helper: '',
                 ),
               ),
               const SizedBox(height: 16),
@@ -259,7 +259,7 @@ class _NuevoPedidoManualidadScreenState
                 decoration: _decoration(
                   'Teléfono',
                   Icons.phone_outlined,
-                  helper: 'Número para avisar el avance',
+                  helper: '',
                 ),
               ),
               const SizedBox(height: 16),
@@ -497,7 +497,7 @@ class _NuevoPedidoManualidadScreenState
                 decoration: _decoration(
                   'Anticipo (opcional)',
                   Icons.payments_outlined,
-                  helper: 'Ej. 500',
+                  helper: '',
                 ),
               ),
             ),

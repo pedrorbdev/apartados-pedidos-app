@@ -239,7 +239,7 @@ class _NuevoApartadoScreenState extends State<NuevoApartadoScreen>
                 decoration: _decoration(
                   'Cliente',
                   Icons.person_outline,
-                  helper: 'Nombre de quien aparta',
+                  helper: '',
                 ),
               ),
               const SizedBox(height: 16),
@@ -250,7 +250,7 @@ class _NuevoApartadoScreenState extends State<NuevoApartadoScreen>
                 decoration: _decoration(
                   'Teléfono',
                   Icons.phone_outlined,
-                  helper: 'Número para avisar el avance',
+                  helper: '',
                 ),
               ),
               const SizedBox(height: 16),
@@ -261,7 +261,7 @@ class _NuevoApartadoScreenState extends State<NuevoApartadoScreen>
                 decoration: _decoration(
                   'Vencimiento',
                   Icons.calendar_today_outlined,
-                  helper: 'Por defecto 2 meses desde hoy',
+                  helper: '',
                 ),
               ),
               _bloqueProductos(),
@@ -276,7 +276,7 @@ class _NuevoApartadoScreenState extends State<NuevoApartadoScreen>
                 decoration: _decoration(
                   'Abono inicial (opcional)',
                   Icons.payments_outlined,
-                  helper: 'Ej. 500',
+                  helper: '',
                 ),
               ),
               const SizedBox(height: 24),
