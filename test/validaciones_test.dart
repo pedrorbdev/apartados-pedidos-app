@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pedidos_apartados_app/data/mock_apartados.dart';
@@ -32,6 +35,7 @@ import 'package:pedidos_apartados_app/screens/producto_apartado_screen.dart';
 import 'package:pedidos_apartados_app/screens/producto_manualidad_screen.dart';
 import 'package:pedidos_apartados_app/theme/app_colors.dart';
 import 'package:pedidos_apartados_app/theme/app_theme.dart';
+import 'package:pedidos_apartados_app/widgets/control_imagenes.dart';
 import 'package:pedidos_apartados_app/widgets/validacion_pedido.dart';
 
 final pedidoConSaldo = mockPedidosProductos.firstWhere(
@@ -6297,4 +6301,173 @@ void main() {
       expect(conteo.toco('_PedidoCard'), isFalse);
     });
   });
+
+  group('visor de imágenes', () {
+    late Directory tempDir;
+    late List<String> rutas;
+
+    // PNG 1×1 transparente. `Image.file` lee de verdad, así que hace falta un
+    // archivo en disco: con una ruta inventada el visor siempre caería en el
+    // marcador de "no se pudo cargar la imagen".
+    const png1x1Base64 =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('visor_imagenes');
+      rutas = <String>[];
+      for (var i = 0; i < 2; i++) {
+        final archivo = File(
+          '${tempDir.path}${Platform.pathSeparator}img_$i.png',
+        );
+        await archivo.writeAsBytes(base64Decode(png1x1Base64));
+        rutas.add(archivo.path);
+      }
+    });
+
+    tearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    /// El visor se avanza a mano y no con `pumpAndSettle`: dentro lleva un
+    /// `InteractiveViewer`, y esperar a que no quede nada por animar ata la
+    /// prueba a animaciones que no son suyas. Lo que hay que agotar aquí es solo
+    /// la entrada y la salida del diálogo.
+    Future<void> pumpDialogo(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> abrirTira(
+      WidgetTester tester, {
+      ValueChanged<List<String>>? onChanged,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ControlImagenes(
+              imagenes: List<String>.unmodifiable(rutas),
+              onChanged: onChanged ?? (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    Future<void> abrirVisor(WidgetTester tester) async {
+      await tester.tap(find.bySemanticsLabel('Ampliar imagen 1 de 2'));
+      await pumpDialogo(tester);
+    }
+
+    double escala(WidgetTester tester) => tester
+        .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+        .transformationController!
+        .value
+        .getMaxScaleOnAxis();
+
+    Future<void> dobleToque(WidgetTester tester) async {
+      final centro = tester.getCenter(find.byType(InteractiveViewer));
+      await tester.tapAt(centro);
+      // Entre `kDoubleTapMinTime` (40 ms) y `kDoubleTapTimeout` (300 ms).
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tapAt(centro);
+      await tester.pump();
+      // Cada toque arma una cuenta atrás de multitap de 40 ms, y si queda viva
+      // cuando la prueba acaba, el binding falla con "A Timer is still pending".
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    testWidgets('tocar la miniatura abre el visor y la X lo cierra', (
+      tester,
+    ) async {
+      await abrirTira(tester);
+      expect(find.text('Imagen 1 de 2'), findsNothing);
+
+      await abrirVisor(tester);
+
+      expect(find.text('Imagen 1 de 2'), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(find.byTooltip('Cerrar'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Cerrar'));
+      await pumpDialogo(tester);
+
+      expect(find.text('Imagen 1 de 2'), findsNothing);
+      expect(find.byType(ControlImagenes), findsOneWidget);
+    });
+
+    testWidgets('la tira del visor cambia de imagen', (tester) async {
+      await abrirTira(tester);
+      await abrirVisor(tester);
+      expect(find.text('Imagen 1 de 2'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Ver imagen 2'));
+      await tester.pump();
+
+      expect(find.text('Imagen 2 de 2'), findsOneWidget);
+      expect(escala(tester), 1);
+    });
+
+    testWidgets('el doble toque acerca la imagen y el segundo la suelta', (
+      tester,
+    ) async {
+      await abrirTira(tester);
+      await abrirVisor(tester);
+      expect(escala(tester), 1);
+
+      await dobleToque(tester);
+      expect(escala(tester), greaterThan(1));
+
+      await dobleToque(tester);
+      expect(escala(tester), 1);
+    });
+
+    testWidgets('la X de quitar sigue funcionando y no abre el visor', (
+      tester,
+    ) async {
+      List<String>? cambiadas;
+      await abrirTira(tester, onChanged: (valor) => cambiadas = valor);
+
+      await tester.tap(find.byTooltip('Quitar imagen').first);
+      await tester.pump();
+
+      expect(find.text('Imagen 1 de 2'), findsNothing);
+      expect(cambiadas, [rutas[1]]);
+    });
+
+    testWidgets('el detalle de manualidad abre el visor de sus imágenes', (
+      tester,
+    ) async {
+      // El detalle es más alto que la superficie de prueba.
+      tester.view.physicalSize = const Size(900, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ManualidadDetalleScreen(
+            manualidad: Manualidad(
+              id: 'm-test',
+              cliente: 'Ana',
+              producto: 'Bolso',
+              fechaEntrega: DateTime(2026, 12, 1),
+              estado: EstadoManualidad.pendiente,
+              creadoPor: 'Test',
+              createdAt: DateTime(2026),
+              imagenes: List<String>.unmodifiable(rutas),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await abrirVisor(tester);
+
+      expect(find.text('Imagen 1 de 2'), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+    });
+  });
 }
+

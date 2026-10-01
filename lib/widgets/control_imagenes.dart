@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../theme/app_colors.dart';
+import 'dialogo_imagen.dart';
 import 'imagen_miniatura.dart';
 
 class ControlImagenes extends StatefulWidget {
@@ -110,6 +111,15 @@ class _ControlImagenesState extends State<ControlImagenes> {
     widget.onChanged(imagenes);
   }
 
+  void _ampliarImagen(int indice) {
+    mostrarImagen(
+      context,
+      // Copia: el visor se lee mientras la tira sigue viva.
+      imagenes: List<String>.unmodifiable(widget.imagenes),
+      indice: indice,
+    );
+  }
+
   void _avisar(String mensaje) {
     if (!mounted) {
       return;
@@ -137,10 +147,24 @@ class _ControlImagenesState extends State<ControlImagenes> {
               separatorBuilder: (_, _) => const SizedBox(width: 8),
               itemBuilder: (context, index) {
                 final ruta = widget.imagenes[index];
-                return ImagenMiniatura(
-                  key: ValueKey(ruta),
-                  ruta: ruta,
-                  alQuitar: () => _quitarImagen(ruta),
+                // El `Tooltip` envuelve al `GestureDetector` y no al revés: así
+                // el "Ver en grande" se lee en la miniatura entera y no solo en
+                // la parte que la `X` de quitar, dibujada encima en el `Stack`,
+                // deja libre.
+                return Tooltip(
+                  message: 'Ver en grande',
+                  child: Semantics(
+                    button: true,
+                    label: 'Ampliar imagen ${index + 1} de ${widget.imagenes.length}',
+                    child: GestureDetector(
+                      onTap: () => _ampliarImagen(index),
+                      child: ImagenMiniatura(
+                        key: ValueKey(ruta),
+                        ruta: ruta,
+                        alQuitar: () => _quitarImagen(ruta),
+                      ),
+                    ),
+                  ),
                 );
               },
             ),

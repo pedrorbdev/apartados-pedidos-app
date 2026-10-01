@@ -58,7 +58,12 @@ class ImagenMiniatura extends StatelessWidget {
       icon: const Icon(Icons.close, size: 16, color: AppColors.alert),
       style: IconButton.styleFrom(
         backgroundColor: Colors.white,
-        fixedSize: const Size(24, 24),
+        // `minimumSize` + `maximumSize`, y no `fixedSize`: con
+        // `shrinkWrap` el `fixedSize` deja la X en 40×40 (24 del tamaño fijo más
+        // el relleno del botón), y en una miniatura de 72×72 eso la ponía encima
+        // del centro —tocar el centro quitaba la imagen en vez de ampliarla.
+        minimumSize: const Size(24, 24),
+        maximumSize: const Size(24, 24),
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
