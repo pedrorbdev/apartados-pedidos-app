@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/decoracion_campo.dart';
+
 import '../models/abono.dart';
 import '../theme/app_colors.dart';
 import '../widgets/confirmar_salida.dart';
@@ -146,10 +148,7 @@ class _AbonoPedidoScreenState extends State<AbonoPedidoScreen>
   }
 
   InputDecoration _decoration(String label, IconData icon) {
-    return InputDecoration(
-      labelText: label,
-      prefixIcon: Icon(icon),
-    );
+    return decoracionCampo(label, icon, reservaError: false);
   }
 }
 

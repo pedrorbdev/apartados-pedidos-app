@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/decoracion_campo.dart';
+
 import '../data/mock_manualidades.dart';
 import '../data/usuario_demo.dart';
 import '../models/manualidad.dart';
@@ -519,11 +521,6 @@ class _NuevoPedidoManualidadScreenState
   }
 
   InputDecoration _decoration(String label, IconData icon, {String? helper}) {
-    return InputDecoration(
-      labelText: label,
-      helperText: helper,
-      helperMaxLines: 1,
-      prefixIcon: Icon(icon),
-    );
+    return decoracionConAyuda(label, icon, helper: helper);
   }
 }

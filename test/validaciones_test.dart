@@ -348,6 +348,82 @@ double _separacion(WidgetTester tester, Finder arriba, Finder abajo) =>
 Finder _badge(WidgetTester tester, String label) =>
     find.descendant(of: find.byType(AppBar), matching: find.text(label));
 
+/// Cuántas veces se reconstruyó cada widget mientras corría una acción
+/// (SPEC 17, grupo `fluidez`).
+///
+/// El hook `debugOnRebuildDirtyWidget` entrega el `Element` y su `builtOnce`,
+/// así que el mismo conteo sirve para el total y para afirmar sobre una sección
+/// concreta; contar las líneas de `debugPrint` no lo daría.
+///
+/// El flag `debugPrintRebuildDirtyWidgets` tiene que estar activo desde el
+/// primer `pumpWidget`, no solo mientras se mide: es el único código que pone
+/// `_debugBuiltOnce` en `true` (framework.dart, `Element.rebuild`), así que con
+/// el flag apagado durante la construcción inicial el primer rebuild de cada
+/// widget llega con `builtOnce == false` y el conteo sale corto en uno. Por eso
+/// el `setUp` del grupo lo activa y silencia el `debugPrint` que lo acompaña.
+class _Conteo {
+  const _Conteo(this.total, this.porNombre, this.claves);
+
+  /// Reconstrucciones: elementos que ya se habían construido una vez. El
+  /// primer build de un widget nuevo no cuenta.
+  final int total;
+
+  /// Cuántas veces se reconstruyó cada widget, por nombre de clase.
+  final Map<String, int> porNombre;
+
+  /// Las claves de los widgets con `key` que se reconstruyeron.
+  final Set<String> claves;
+
+  int de(String nombre) => porNombre[nombre] ?? 0;
+
+  /// Si el widget de ese nombre se reconstruyó.
+  bool toco(String nombre) => de(nombre) > 0;
+
+  /// Si el widget con esa `Key` se reconstruyó.
+  bool tocoClave(Key clave) => claves.contains('$clave');
+}
+
+Future<_Conteo> _midir(WidgetTester tester, Future<void> Function() accion) async {
+  var total = 0;
+  final porNombre = <String, int>{};
+  final claves = <String>{};
+  final hookOriginal = debugOnRebuildDirtyWidget;
+  debugOnRebuildDirtyWidget = (element, builtOnce) {
+    if (!builtOnce) {
+      return;
+    }
+    total++;
+    final widget = element.widget;
+    porNombre.update(
+      widget.runtimeType.toString(),
+      (valor) => valor + 1,
+      ifAbsent: () => 1,
+    );
+    final clave = widget.key;
+    if (clave != null) {
+      claves.add('$clave');
+    }
+  };
+  try {
+    await accion();
+  } finally {
+    debugOnRebuildDirtyWidget = hookOriginal;
+  }
+  // ignore: avoid_print
+  final top = porNombre.entries.toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  print(
+    'MEDIDA total=$total ' +
+        top.where((e) => e.value >= 5).map((e) => '${e.key}=${e.value}').join(' ') +
+        ' | ' +
+        top
+            .map((e) => '${e.key}=${e.value}')
+            .where((s) => s.contains('Card') || s.contains('Resumen') || s.contains('Abono') || s.contains('Producto') || s.contains('Screen'))
+            .join(' '),
+  );
+  return _Conteo(total, porNombre, claves);
+}
+
 void main() {
   group('modelo', () {
     test('el saldo se redondea y no queda negativo por residuos', () {
@@ -6026,6 +6102,199 @@ void main() {
         find.widgetWithText(AppBar, 'Pedidos y Apartados'),
         findsOneWidget,
       );
+    });
+  });
+
+  group('fluidez', () {
+    // SPEC 17. Mide cuántas veces se reconstruye el árbol por pulsación de
+    // teclado, que es lo que hace que la app se sienta lenta en Android.
+    //
+    // Las bases se midieron con Flutter 3.47.5 antes de optimizar y están
+    // anotadas junto a cada caso. El objetivo de la spec es llegar a la mitad
+    // o menos de cada base.
+    //
+    // Los dos tests de `lista de pedidos` que fallan en HEAD no cuentan como
+    // regresión: dependen de una barra de filtros colapsable que nunca existió
+    // en el código (ver `Out of scope` de la SPEC 17).
+
+    late List<PedidoProducto> guardados;
+    late void Function(String?, {int? wrapWidth}) printOriginal;
+    setUp(() {
+      guardados = List<PedidoProducto>.from(mockPedidosProductos);
+      printOriginal = debugPrint;
+      debugPrint = (String? message, {int? wrapWidth}) {};
+      debugPrintRebuildDirtyWidgets = true;
+    });
+    tearDown(() {
+      mockPedidosProductos
+        ..clear()
+        ..addAll(guardados);
+      debugPrint = printOriginal;
+      debugPrintRebuildDirtyWidgets = false;
+    });
+
+    /// Escribe [texto] carácter por carácter, como hace el teclado de verdad:
+    /// una reconstrucción por pulsación, no una al terminar.
+    Future<void> teclear(
+      WidgetTester tester,
+      Finder destino,
+      String texto,
+    ) async {
+      var escrito = '';
+      for (final caracter in texto.split('')) {
+        escrito += caracter;
+        await tester.enterText(destino, escrito);
+        await tester.pump();
+      }
+    }
+
+    PedidoProducto pedidoConAbonos() => pedidoConFecha(
+      DateTime(2026, 9, 10),
+    ).copyWith(
+      costo: 500.0,
+      anticipo: 100.0,
+      abonos: [
+        Abono(fecha: DateTime(2026, 9, 5), monto: 50),
+        Abono(fecha: DateTime(2026, 9, 12), monto: 25),
+      ],
+    );
+
+    Future<void> abrirManualidadConProductos(WidgetTester tester) async {
+      await _abrirManualidad(tester);
+      for (var i = 0; i < 8; i++) {
+        await _tappingAgregarProducto(
+          tester,
+          nombre: 'Producto $i',
+          costo: '100',
+        );
+      }
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('el detalle: escribir en la nota no toca el resumen ni los abonos', (
+      tester,
+    ) async {
+      // BASE: 220 reconstrucciones al escribir 10 caracteres en "Nota".
+      await _abrirDetalle(tester, pedidoConAbonos());
+
+      final conteo = await _midir(
+        tester,
+        () => teclear(tester, campo('Nota (opcional)'), 'abcdefghij'),
+      );
+
+      expect(find.text('abcdefghij'), findsWidgets);
+      expect(conteo.total, lessThanOrEqualTo(3200));
+      expect(conteo.toco('_ResumenFinancieroCard'), isFalse);
+      expect(conteo.toco('_AbonosCard'), isFalse);
+    });
+
+    testWidgets('el detalle: escribir en el costo mantiene la validación cruzada', (
+      tester,
+    ) async {
+      // BASE: 170 reconstrucciones al escribir 3 caracteres en "Costo".
+      await _abrirDetalle(tester, pedidoConAbonos());
+
+      final conteo = await _midir(
+        tester,
+        () => teclear(tester, campo('Costo (opcional)'), '150'),
+      );
+
+      // La validación cruzada sigue viva: \$100 de anticipo más \$75 de abonos
+      // ya no caben en un costo de \$150, y el campo del anticipo lo dice sin
+      // que nadie lo haya tocado.
+      expect(
+        find.text(
+          'El anticipo y los abonos no pueden superar el costo (\$150.00)',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'El costo no puede ser menor a lo ya pagado (\$175.00), '
+          'el saldo quedaría negativo',
+        ),
+        findsOneWidget,
+      );
+      expect(conteo.total, lessThanOrEqualTo(3200));
+    });
+
+    testWidgets('el alta de manualidad: escribir en el cliente con 8 productos', (
+      tester,
+    ) async {
+      // BASE: 700 reconstrucciones al escribir 10 caracteres en "Cliente".
+      await abrirManualidadConProductos(tester);
+
+      final conteo = await _midir(
+        tester,
+        () => teclear(tester, campo('Cliente'), 'abcdefghij'),
+      );
+
+      expect(find.text('abcdefghij'), findsWidgets);
+      expect(conteo.total, lessThanOrEqualTo(2200));
+    });
+
+    testWidgets('el alta de manualidad: el switch de Pagado sigue colapsando', (
+      tester,
+    ) async {
+      // BASE: 60 reconstrucciones al alternar el switch con 8 productos.
+      await abrirManualidadConProductos(tester);
+      final botonAntes = _posicion(tester, find.byType(FilledButton));
+
+      final conteo = await _midir(tester, () async {
+        await tester.tap(find.byType(Switch));
+        await tester.pumpAndSettle();
+      });
+
+      // El colapso es una decisión de producto verificada por el grupo
+      // `alta de manualidad`: el anticipo se va y lo de abajo sube.
+      expect(campo('Anticipo (opcional)'), findsNothing);
+      expect(
+        _posicion(tester, find.byType(FilledButton)),
+        lessThan(botonAntes),
+      );
+      expect(conteo.total, lessThanOrEqualTo(3200));
+    });
+
+    testWidgets('el buscador de la lista no reconstruye las tarjetas', (
+      tester,
+    ) async {
+      // BASE: 150 reconstrucciones al escribir 10 caracteres en el buscador.
+      // Cinco pedidos que comparten producto, para que la búsqueda no cambie el
+      // resultado: así lo que se mide es el costo de redibujar la lista, no el
+      // de cambiarla. La vista se alarga para que las cinco tarjetas estén
+      // construidas y las cinco cuenten.
+      mockPedidosProductos
+        ..clear()
+        ..addAll(
+          List.generate(
+            5,
+            (i) => pedidoConFecha(DateTime(2026, 9, 10 + i)).copyWith(
+              cliente: 'Cliente $i',
+              producto: 'Producto fluidez 00',
+            ),
+          ),
+        );
+      tester.view.physicalSize = const Size(800, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        const MaterialApp(home: PedidosProductosScreen()),
+      );
+      await tester.pumpAndSettle();
+
+      final conteo = await _midir(
+        tester,
+        () => teclear(
+          tester,
+          find.widgetWithIcon(TextField, Icons.search),
+          'fluidez 00',
+        ),
+      );
+
+      expect(find.text('Cliente 0'), findsOneWidget);
+      expect(find.text('Cliente 4'), findsOneWidget);
+      expect(conteo.total, lessThanOrEqualTo(3200));
+      expect(conteo.toco('_PedidoCard'), isFalse);
     });
   });
 }

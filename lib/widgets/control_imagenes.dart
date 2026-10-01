@@ -26,7 +26,7 @@ class _ControlImagenesState extends State<ControlImagenes> {
   @override
   void initState() {
     super.initState();
-    _recuperarImagenesPerdidas();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _recuperarImagenesPerdidas());
   }
 
   Future<void> _recuperarImagenesPerdidas() async {

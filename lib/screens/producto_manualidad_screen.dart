@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/decoracion_campo.dart';
+
 import '../models/producto_manualidad.dart';
 import '../theme/app_colors.dart';
 import '../widgets/confirmar_salida.dart';
@@ -204,11 +206,6 @@ class _ProductoManualidadScreenState extends State<ProductoManualidadScreen>
     String? helper,
     bool multilinea = false,
   }) {
-    return InputDecoration(
-      labelText: label,
-      helperText: helper,
-      helperMaxLines: 1,
-      prefixIcon: Icon(icon),
-    );
+    return decoracionConAyuda(label, icon, helper: helper);
   }
 }

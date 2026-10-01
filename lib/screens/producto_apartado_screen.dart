@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/decoracion_campo.dart';
+
 import '../models/producto_apartado.dart';
 import '../theme/app_colors.dart';
 import '../widgets/confirmar_salida.dart';
@@ -196,11 +198,6 @@ class _ProductoApartadoScreenState extends State<ProductoApartadoScreen>
     String? helper,
     bool multilinea = false,
   }) {
-    return InputDecoration(
-      labelText: label,
-      helperText: helper,
-      helperMaxLines: 1,
-      prefixIcon: Icon(icon),
-    );
+    return decoracionConAyuda(label, icon, helper: helper);
   }
 }

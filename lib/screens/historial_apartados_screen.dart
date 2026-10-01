@@ -5,6 +5,7 @@ import '../models/apartado.dart';
 import '../models/historial.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/filtro_lista.dart';
 import '../widgets/validacion_pedido.dart';
 import 'apartado_historial_detalle_screen.dart';
 
@@ -25,6 +26,14 @@ class HistorialApartadosScreen extends StatefulWidget {
 }
 
 class _HistorialApartadosScreenState extends State<HistorialApartadosScreen> {
+  late final FiltroLista<Apartado> _filtro = FiltroLista(_calcularFiltrados);
+
+  /// SPEC 17: el buscador no depende de nada que cambie, así que se construye
+  /// una vez y escribir en él no lo reconstruye.
+  Widget? _buscador;
+  Widget? _rangoBoton;
+  Widget? _rangoVisible;
+
   String _query = '';
   DateTimeRange? _rango;
 
@@ -37,7 +46,7 @@ class _HistorialApartadosScreenState extends State<HistorialApartadosScreen> {
     });
   }
 
-  List<Apartado> get _filtrados {
+  List<Apartado> _calcularFiltrados() {
     final q = _query.trim().toLowerCase();
     final registros = mockApartados.where((apartado) {
       final coincideBusqueda =
@@ -82,6 +91,11 @@ class _HistorialApartadosScreenState extends State<HistorialApartadosScreen> {
     }
   }
 
+  void _invalidarCabecera() {
+    _rangoBoton = null;
+    _rangoVisible = null;
+  }
+
   Future<void> _abrirDetalle(Apartado apartado) async {
     // El historial no modifica registros, así que al volver no hay nada que
     // reemplazar en la lista: no se busca el id ni se hace setState.
@@ -102,14 +116,15 @@ class _HistorialApartadosScreenState extends State<HistorialApartadosScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final registros = _filtrados;
+    _filtro.refiltrar();
+    final registros = _filtro.items;
     return Scaffold(
       appBar: AppBar(title: const Text('Historial de apartados')),
       body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: TextField(
+            child: _buscador ??= TextField(
               onChanged: (value) => setState(() => _query = value),
               decoration: InputDecoration(
                 hintText: 'Buscar por cliente o producto',
@@ -120,65 +135,75 @@ class _HistorialApartadosScreenState extends State<HistorialApartadosScreen> {
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                IconButton(
-                  onPressed: _seleccionarRango,
-                  tooltip: 'Filtrar por fechas',
-                  padding: EdgeInsets.zero,
-                  icon: Icon(
-                    Icons.date_range,
-                    color: _rango == null
-                        ? AppColors.text
-                        : AppColors.secondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (_rango != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${formatearFecha(_rango!.start)} — '
-                      '${formatearFecha(_rango!.end)}',
-                      style: const TextStyle(color: AppColors.text),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => setState(() => _rango = null),
-                    borderRadius: BorderRadius.circular(12),
-                    child: const Padding(
-                      padding: EdgeInsets.all(4),
-                      child: Icon(Icons.close, size: 18, color: AppColors.text),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          _rangoBoton = _rangoBoton ?? _construirBotonRango(),
+          if (_rango != null) _rangoVisible = _rangoVisible ?? _construirRangoVisible(),
           Expanded(
             child: registros.isEmpty
                 ? _ListaVacia(
                     hayFiltros: _hayFiltros,
                     onQuitarFiltros: _quitarFiltros,
                   )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: registros.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 12),
-                    itemBuilder: (context, index) => _ApartadoCard(
-                      apartado: registros[index],
-                      onTap: _abrirDetalle,
-                    ),
-                  ),
+                : _filtro.pintar(_construirLista),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _construirBotonRango() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: _seleccionarRango,
+            tooltip: 'Filtrar por fechas',
+            padding: EdgeInsets.zero,
+            icon: Icon(
+              Icons.date_range,
+              color: _rango == null ? AppColors.text : AppColors.secondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _construirRangoVisible() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '${formatearFecha(_rango!.start)} — ${formatearFecha(_rango!.end)}',
+              style: const TextStyle(color: AppColors.text),
+            ),
+          ),
+          InkWell(
+            onTap: () => setState(() {
+              _rango = null;
+              _invalidarCabecera();
+            }),
+            borderRadius: BorderRadius.circular(12),
+            child: const Padding(
+              padding: EdgeInsets.all(4),
+              child: Icon(Icons.close, size: 18, color: AppColors.text),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _construirLista(List<Apartado> items) {
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: items.length,
+      separatorBuilder: (context, index) => const SizedBox(height: 12),
+      itemBuilder: (context, index) => _ApartadoCard(
+        apartado: items[index],
+        onTap: _abrirDetalle,
       ),
     );
   }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/decoracion_campo.dart';
+
 import '../data/mock_apartados.dart';
 import '../data/usuario_demo.dart';
 import '../models/abono.dart';
@@ -464,11 +466,6 @@ class _NuevoApartadoScreenState extends State<NuevoApartadoScreen>
   }
 
   InputDecoration _decoration(String label, IconData icon, {String? helper}) {
-    return InputDecoration(
-      labelText: label,
-      helperText: helper,
-      helperMaxLines: 1,
-      prefixIcon: Icon(icon),
-    );
+    return decoracionConAyuda(label, icon, helper: helper);
   }
 }

@@ -4,6 +4,7 @@ import '../data/mock_apartados.dart';
 import '../models/apartado.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/filtro_lista.dart';
 import '../widgets/validacion_pedido.dart';
 import 'apartado_detalle_screen.dart';
 import 'historial_apartados_screen.dart';
@@ -21,13 +22,20 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
   ApartadoEstado? _estadoSeleccionado;
   DateTimeRange? _rangoFechas;
 
+  late final FiltroLista<Apartado> _filtro = FiltroLista(_calcularFiltrados);
+
+  /// SPEC 17: el buscador solo cambia cuando el texto pasa de vacío a con texto
+  /// o al revés —el botón de limpiar—, así que se guardan las dos versiones en
+  /// vez de construirlo en cada tecla. El texto vive en [_searchController].
+  ({bool hayTexto, Widget campo})? _buscador;
+
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
   }
 
-  List<Apartado> get _apartadosFiltrados {
+  List<Apartado> _calcularFiltrados() {
     final query = _searchController.text.trim().toLowerCase();
     return mockApartados.where((apartado) {
       final coincideCliente =
@@ -88,7 +96,8 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final apartados = _apartadosFiltrados;
+    _filtro.refiltrar();
+    final apartados = _filtro.items;
 
     return Scaffold(
       appBar: AppBar(
@@ -110,26 +119,7 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: TextField(
-              controller: _searchController,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: 'Buscar por cliente',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _searchController.text.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() {});
-                        },
-                      ),
-                border: bordeBusqueda,
-                enabledBorder: bordeBusqueda,
-                focusedBorder: bordeBusquedaFoco,
-              ),
-            ),
+            child: _construirBuscador(),
           ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -203,14 +193,7 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
           Expanded(
             child: apartados.isEmpty
                 ? const _EmptyState()
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                    itemCount: apartados.length,
-                    itemBuilder: (context, index) => _ApartadoCard(
-                      apartado: apartados[index],
-                      onTap: _abrirDetalle,
-                    ),
-                  ),
+                : _filtro.pintar(_construirLista),
           ),
         ],
       ),
@@ -239,6 +222,46 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
         foregroundColor: Colors.white,
         tooltip: 'Agregar nuevo registro',
         child: const Icon(Icons.add),
+      ),
+    );
+  }
+  Widget _construirBuscador() {
+    final hayTexto = _searchController.text.isNotEmpty;
+    final cache = _buscador;
+    if (cache != null && cache.hayTexto == hayTexto) {
+      return cache.campo;
+    }
+    final campo = TextField(
+      controller: _searchController,
+      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(
+        hintText: 'Buscar por cliente',
+        prefixIcon: const Icon(Icons.search),
+        suffixIcon: hayTexto
+            ? IconButton(
+                icon: const Icon(Icons.clear),
+                onPressed: () {
+                  _searchController.clear();
+                  setState(() {});
+                },
+              )
+            : null,
+        border: bordeBusqueda,
+        enabledBorder: bordeBusqueda,
+        focusedBorder: bordeBusquedaFoco,
+      ),
+    );
+    _buscador = (hayTexto: hayTexto, campo: campo);
+    return campo;
+  }
+
+  Widget _construirLista(List<Apartado> items) {
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      itemCount: items.length,
+      itemBuilder: (context, index) => _ApartadoCard(
+        apartado: items[index],
+        onTap: _abrirDetalle,
       ),
     );
   }

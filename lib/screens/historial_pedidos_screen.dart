@@ -5,6 +5,7 @@ import '../models/historial.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/filtro_lista.dart';
 import '../widgets/validacion_pedido.dart';
 import 'pedido_producto_historial_detalle_screen.dart';
 
@@ -20,6 +21,16 @@ class HistorialPedidosScreen extends StatefulWidget {
 }
 
 class _HistorialPedidosScreenState extends State<HistorialPedidosScreen> {
+  late final FiltroLista<PedidoProducto> _filtro = FiltroLista(_calcularFiltrados);
+
+  /// SPEC 17: el buscador no depende de nada que cambie, así que se construye
+  /// una vez y escribir en él no lo reconstruye. La fila de chips y la del rango
+  /// dependen de `_estado` y `_rango`, no del texto, y se invalidan al cambiar
+  /// uno de los dos, no al teclear.
+  Widget? _buscador;
+  Widget? _chips;
+  Widget? _rangoVisible;
+
   String _query = '';
   EstadoPedido? _estado;
   DateTimeRange? _rango;
@@ -32,10 +43,23 @@ class _HistorialPedidosScreenState extends State<HistorialPedidosScreen> {
       _query = '';
       _estado = null;
       _rango = null;
+      _invalidarCabecera();
     });
   }
 
-  List<PedidoProducto> get _filtrados {
+  void _invalidarCabecera() {
+    _chips = null;
+    _rangoVisible = null;
+  }
+
+  void _seleccionarEstado(EstadoPedido? estado) {
+    setState(() {
+      _estado = estado;
+      _invalidarCabecera();
+    });
+  }
+
+  List<PedidoProducto> _calcularFiltrados() {
     final q = _query.trim().toLowerCase();
     final registros = mockPedidosProductos.where((p) {
       final coincideBusqueda =
@@ -80,12 +104,13 @@ class _HistorialPedidosScreenState extends State<HistorialPedidosScreen> {
       initialDateRange: _rango,
     );
     if (rango != null) {
-      setState(
-        () => _rango = DateTimeRange(
+      setState(() {
+        _rango = DateTimeRange(
           start: DateUtils.dateOnly(rango.start),
           end: DateUtils.dateOnly(rango.end),
-        ),
-      );
+        );
+        _invalidarCabecera();
+      });
     }
   }
 
@@ -97,14 +122,15 @@ class _HistorialPedidosScreenState extends State<HistorialPedidosScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final registros = _filtrados;
+    _filtro.refiltrar();
+    final registros = _filtro.items;
     return Scaffold(
       appBar: AppBar(title: const Text('Historial de pedidos')),
       body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: TextField(
+            child: _buscador ??= TextField(
               onChanged: (value) => setState(() => _query = value),
               decoration: InputDecoration(
                 hintText: 'Buscar por cliente o producto',
@@ -115,78 +141,90 @@ class _HistorialPedidosScreenState extends State<HistorialPedidosScreen> {
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _chipEstado(null, 'Todos'),
-                        _chipEstado(EstadoPedido.entregado, 'Entregado'),
-                        _chipEstado(EstadoPedido.cancelado, 'Cancelado'),
-                        IconButton(
-                          onPressed: _seleccionarRango,
-                          tooltip: 'Filtrar por fechas',
-                          padding: EdgeInsets.zero,
-                          icon: Icon(
-                            Icons.date_range,
-                            color: _rango == null
-                                ? AppColors.text
-                                : AppColors.secondary,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (_rango != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${formatearFecha(_rango!.start)} — '
-                      '${formatearFecha(_rango!.end)}',
-                      style: const TextStyle(color: AppColors.text),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => setState(() => _rango = null),
-                    borderRadius: BorderRadius.circular(12),
-                    child: const Padding(
-                      padding: EdgeInsets.all(4),
-                      child: Icon(Icons.close, size: 18, color: AppColors.text),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          _chips ??= _construirChips(),
+          if (_rango != null) _rangoVisible ??= _construirRangoVisible(),
           Expanded(
             child: registros.isEmpty
                 ? _ListaVacia(
                     hayFiltros: _hayFiltros,
                     onQuitarFiltros: _quitarFiltros,
                   )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: registros.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 12),
-                    itemBuilder: (context, index) => _PedidoCard(
-                      pedido: registros[index],
-                      onTap: _abrirDetalle,
-                    ),
-                  ),
+                : _filtro.pintar(_construirLista),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _construirChips() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _chipEstado(null, 'Todos'),
+                  _chipEstado(EstadoPedido.entregado, 'Entregado'),
+                  _chipEstado(EstadoPedido.cancelado, 'Cancelado'),
+                  IconButton(
+                    onPressed: _seleccionarRango,
+                    tooltip: 'Filtrar por fechas',
+                    padding: EdgeInsets.zero,
+                    icon: Icon(
+                      Icons.date_range,
+                      color: _rango == null
+                          ? AppColors.text
+                          : AppColors.secondary,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _construirRangoVisible() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '${formatearFecha(_rango!.start)} — ${formatearFecha(_rango!.end)}',
+              style: const TextStyle(color: AppColors.text),
+            ),
+          ),
+          InkWell(
+            onTap: () => setState(() {
+              _rango = null;
+              _invalidarCabecera();
+            }),
+            borderRadius: BorderRadius.circular(12),
+            child: const Padding(
+              padding: EdgeInsets.all(4),
+              child: Icon(Icons.close, size: 18, color: AppColors.text),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _construirLista(List<PedidoProducto> items) {
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: items.length,
+      separatorBuilder: (context, index) => const SizedBox(height: 12),
+      itemBuilder: (context, index) => _PedidoCard(
+        pedido: items[index],
+        onTap: _abrirDetalle,
       ),
     );
   }
@@ -198,7 +236,7 @@ class _HistorialPedidosScreenState extends State<HistorialPedidosScreen> {
       child: ChoiceChip(
         label: Text(label),
         selected: seleccionado,
-        onSelected: (_) => setState(() => _estado = estado),
+        onSelected: (_) => _seleccionarEstado(estado),
       ),
     );
   }

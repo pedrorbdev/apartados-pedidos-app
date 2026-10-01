@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../widgets/decoracion_campo.dart';
+
 import '../models/abono.dart';
 import '../models/apartado.dart';
 import '../models/producto_apartado.dart';
@@ -395,12 +397,7 @@ class _ApartadoDetalleScreenState extends State<ApartadoDetalleScreen>
   }
 
   InputDecoration _decoration(String label, IconData icon, {String? helper}) {
-    return InputDecoration(
-      labelText: label,
-      helperText: helper,
-      helperMaxLines: 1,
-      prefixIcon: Icon(icon),
-    );
+    return decoracionConAyuda(label, icon, helper: helper);
   }
 
   Widget _bloqueProductos() {

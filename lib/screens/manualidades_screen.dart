@@ -4,6 +4,7 @@ import '../data/mock_manualidades.dart';
 import '../models/manualidad.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/filtro_lista.dart';
 import 'historial_manualidades_screen.dart';
 import 'manualidad_detalle_screen.dart';
 import 'nuevo_pedido_manualidad_screen.dart';
@@ -16,11 +17,17 @@ class ManualidadesScreen extends StatefulWidget {
 }
 
 class _ManualidadesScreenState extends State<ManualidadesScreen> {
+  late final FiltroLista<Manualidad> _filtro = FiltroLista(_calcularFiltradas);
+
+  /// SPEC 17: el buscador no depende de nada que cambie, así que se construye
+  /// una vez y escribir en él no lo reconstruye.
+  Widget? _buscador;
+
   String _busqueda = '';
   EstadoManualidad? _filtroEstado;
   DateTimeRange? _rango;
 
-  List<Manualidad> get _filtradas {
+  List<Manualidad> _calcularFiltradas() {
     return mockManualidades.where((m) {
       final coincideBusqueda =
           _busqueda.isEmpty ||
@@ -60,6 +67,7 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
       return;
     }
     setState(() => mockManualidades[indice] = resultado);
+    _filtro.invalidar();
   }
 
   Future<void> _abrirHistorial() async {
@@ -85,7 +93,8 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final registros = _filtradas;
+    _filtro.refiltrar();
+    final registros = _filtro.items;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Pedidos de Manualidades'),
@@ -101,7 +110,7 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: TextField(
+            child: _buscador ??= TextField(
               onChanged: (value) => setState(() => _busqueda = value),
               decoration: InputDecoration(
                 hintText: 'Buscar por cliente',
@@ -161,16 +170,7 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
           Expanded(
             child: registros.isEmpty
                 ? const Center(child: Text('Sin resultados'))
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                    itemCount: registros.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 12),
-                    itemBuilder: (context, index) => _ManualidadCard(
-                      manualidad: registros[index],
-                      onTap: _abrirDetalle,
-                    ),
-                  ),
+                : _filtro.pintar(_construirLista),
           ),
         ],
       ),
@@ -199,6 +199,18 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
         foregroundColor: Colors.white,
         tooltip: 'Agregar nuevo registro',
         child: const Icon(Icons.add),
+      ),
+    );
+  }
+
+  Widget _construirLista(List<Manualidad> items) {
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      itemCount: items.length,
+      separatorBuilder: (context, index) => const SizedBox(height: 12),
+      itemBuilder: (context, index) => _ManualidadCard(
+        manualidad: items[index],
+        onTap: _abrirDetalle,
       ),
     );
   }

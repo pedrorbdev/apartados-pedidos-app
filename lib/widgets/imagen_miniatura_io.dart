@@ -26,6 +26,7 @@ class ImagenMiniatura extends StatelessWidget {
             width: 72,
             height: 72,
             fit: BoxFit.cover,
+            cacheWidth: (72 * MediaQuery.devicePixelRatioOf(context)).round(),
           ),
         ),
         Positioned(top: 0, right: 0, child: _botonQuitar()),

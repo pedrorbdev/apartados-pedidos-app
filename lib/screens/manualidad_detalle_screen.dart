@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../widgets/decoracion_campo.dart';
+
 import '../models/abono.dart';
 import '../models/manualidad.dart';
 import '../models/producto_manualidad.dart';
@@ -527,10 +529,7 @@ class _ManualidadDetalleScreenState extends State<ManualidadDetalleScreen>
   }
 
   InputDecoration _decoration(String label, IconData icon) {
-    return InputDecoration(
-      labelText: label,
-      prefixIcon: Icon(icon),
-    );
+    return decoracionCampo(label, icon, reservaError: false);
   }
 
   Widget _bloqueProductos() {
