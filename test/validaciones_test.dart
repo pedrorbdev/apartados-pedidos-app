@@ -2184,7 +2184,12 @@ void main() {
     testWidgets('el abono que completa el saldo deja el pedido pagado', (
       tester,
     ) async {
-      await _abrirDetalle(tester, pedidoConSaldo);
+      // Pedido propio y no `pedidoConSaldo`: el mock pide su producto para
+      // 30/09/2026, y en cuanto esa fecha es "hoy" `esPendienteVencido` lo
+      // vuelve retrasado y el badge deja de decir "Pendiente". La fecha del
+      // test va en 2030 para que no dependa del día en que se corre.
+      final conSaldo = pedidoConFecha(DateTime(2030)).copyWith(costo: 600.0);
+      await _abrirDetalle(tester, conSaldo);
       expect(find.text('Pendiente'), findsOneWidget);
       await tester.ensureVisible(find.text('Agregar abono'));
       await tester.pumpAndSettle();
@@ -5929,6 +5934,42 @@ void main() {
         tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
         isFalse,
       );
+    });
+
+    /// El `IndexedStack` deja los cuatro módulos vivos a la vez, así que al
+    /// empujar una ruta el `HeroController` recorre el subárbol entero de la
+    /// ruta anterior y encuentra los `Hero` de los tres FAB. Con el tag por
+    /// defecto los tres colisionan y empuja cualquier detalle o alta revienta
+    /// con "There are multiple heroes that share the same tag".
+    testWidgets('entrar a un detalle desde un módulo no rompe la ruta', (
+      tester,
+    ) async {
+      await abrirShell(tester);
+      await tester.tap(tab('Productos'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Carlos Ramírez'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.widgetWithText(AppBar, 'Detalle del pedido'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('entrar a un alta desde un módulo no rompe la ruta', (
+      tester,
+    ) async {
+      await abrirShell(tester);
+      await tester.tap(tab('Productos'));
+      await tester.pumpAndSettle();
+
+      // `hitTestable`: el árbol tiene los tres FAB de los módulos vivos, pero
+      // solo el del tab visible recibe el toque.
+      await tester.tap(find.byType(FloatingActionButton).hitTestable());
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(AppBar, 'Nuevo Pedido'), findsOneWidget);
     });
 
     testWidgets('el filtro de un módulo sobrevive al viaje por otro tab', (

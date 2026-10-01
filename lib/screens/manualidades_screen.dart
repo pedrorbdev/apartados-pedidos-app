@@ -175,6 +175,7 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'fab-manualidades',
         onPressed: () async {
           final manualidad = await Navigator.push<Manualidad>(
             context,

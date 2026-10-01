@@ -83,6 +83,13 @@ class _AppShellState extends State<AppShell> {
       child: Scaffold(
         // El `IndexedStack` es lo que conserva el buscador, el chip de estado,
         // el rango de fechas y el scroll de cada módulo al cambiar de tab.
+        //
+        // Su costo: los cuatro módulos quedan vivos a la vez, así que al
+        // empujar una ruta el `HeroController` recorre el subárbol entero de
+        // la ruta anterior y ve los `Hero` de los tres FAB. Con el tag por
+        // defecto los tres colisionan y cualquier detalle o alta revienta con
+        // "There are multiple heroes that share the same tag". Por eso cada
+        // FAB lleva su propio `heroTag`.
         body: IndexedStack(
           index: _indice,
           children: [for (final pestana in _pestanas) _cuerpo(pestana.destino)],

@@ -200,6 +200,7 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'fab-productos',
         onPressed: () async {
           final pedido = await Navigator.push<PedidoProducto>(
             context,

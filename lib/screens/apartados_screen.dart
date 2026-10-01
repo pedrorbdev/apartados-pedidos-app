@@ -215,6 +215,7 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'fab-apartados',
         onPressed: () async {
           final apartado = await Navigator.push<Apartado>(
             context,
