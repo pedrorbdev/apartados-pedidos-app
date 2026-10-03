@@ -41,7 +41,7 @@ Los valores hexadecimales para el ThemeData, con el rol que cumple cada uno:
 
 1. Pedidos de Productos
 
-- Gestión estándar de ventas donde los clientes solicitan artículos con una fecha de entrega fija.Campos requeridos: Cliente, teléfono, producto, fecha solicitada. Opcionales: costo, anticipo, nota (texto libre multilínea, hasta 3 líneas, para aclaraciones del pedido; se captura al crear el registro y no se muestra en el listado).Lógica de saldos: El sistema calcula automáticamente el saldo restante (Costo - Anticipo - Abonos). Si no hay costo definido, los abonos solo se acumulan.El saldo nunca puede ser negativo: al registrar o editar un pedido, el costo no puede ser menor a lo ya pagado (anticipo + abonos) y el anticipo no puede superar el costo. Si el costo no está definido, no hay saldo ni tope, por lo que los abonos se acumulan libremente.Flujo de estados:Pendiente (Estado inicial automático).Retrasado (Automático si la fecha actual supera la fecha solicitada).Pagado (Automático en el instante en que el saldo llega a $0, con prioridad sobre Retrasado. El pedido sigue en el listado y solo se retira al entregarlo o cancelarlo; el estado nunca se guarda, se recalcula del saldo, así que borrar un abono o subir el costo lo devuelve a Pendiente o Retrasado).Entregado / Cancelado (Transición manual. Al activarse, el pedido desaparece del listado principal y pasa al historial).
+- Gestión estándar de ventas donde los clientes solicitan artículos con una fecha de entrega fija.Campos requeridos: Cliente, teléfono, producto, fecha solicitada. Opcionales: costo, anticipo, nota (texto libre multilínea, hasta 3 líneas, para aclaraciones del pedido; se captura al crear el registro y no se muestra en el listado).Lógica de saldos: El sistema calcula automáticamente el saldo restante (Costo - Anticipo - Abonos). Si no hay costo definido, los abonos solo se acumulan.El saldo nunca puede ser negativo: al registrar o editar un pedido, el costo no puede ser menor a lo ya pagado (anticipo + abonos) y el anticipo no puede superar el costo. Si el costo no está definido, no hay saldo ni tope, por lo que los abonos se acumulan libremente.Ningún abono puede registrarse con una fecha anterior a la fecha actual: el selector solo ofrece el día de hoy en adelante y el formulario rechaza un abono fechado en el pasado. La regla es igual en los tres módulos, porque los tres comparten la misma pantalla de abono.Flujo de estados:Pendiente (Estado inicial automático).Retrasado (Automático si la fecha actual supera la fecha solicitada).Pagado (Automático en el instante en que el saldo llega a $0, con prioridad sobre Retrasado. El pedido sigue en el listado y solo se retira al entregarlo o cancelarlo; el estado nunca se guarda, se recalcula del saldo, así que borrar un abono o subir el costo lo devuelve a Pendiente o Retrasado).Entregado / Cancelado (Transición manual. Al activarse, el pedido desaparece del listado principal y pasa al historial).
 
 2. Pedidos de Manualidades
 
@@ -70,6 +70,24 @@ Los valores hexadecimales para el ThemeData, con el rol que cumple cada uno:
 - Las pantallas deben ofrecer un guardado en un solo paso ("Guardar" o "Guardar cambios") que cierre la pantalla sin pedir confirmación, dejando el descarte únicamente para el abandono manual del formulario.
 
 - La lógica es compartida: un único componente (el diálogo de confirmación más un mixin) controla el bloqueo de salida en todas las pantallas, de modo que agregar un formulario nuevo no duplique la implementación.
+
+## Compilación y Distribución
+
+- La app se distribuye como APK instalado a mano, no por Google Play. El archivo se genera con el script `tool/build_apk.ps1`, que encapsula el comando de compilación y verifica el tamaño del resultado.
+
+- **Requisito previo: la carpeta del proyecto no puede tener acentos ni tildes.** El paso que compila el código a nativo (`gen_snapshot`) no es capaz de leer rutas con caracteres no ASCII y el build falla con `Unable to read file: ...app.dill`, aunque el archivo exista. Es un problema de Windows, no del proyecto: ocurre con la codificación ANSI 1252 del sistema. Por eso el proyecto debe vivir en una ruta como `C:\src\apartados-pedidos-app` y no en una carpeta de usuario con tilde. Si el script detecta una ruta con acentos, se detiene y avisa en vez de producir un error incomprensible a mitad de la compilación.
+
+- **Por qué el script es obligatorio:** Flutter compila el motor gráfico y el código Dart a código nativo, y `flutter build apk --release` incluye las tres arquitecturas de CPU (arm64-v8a, armeabi-v7a y x86_64) en un solo archivo. Como el 98% del APK son esas bibliotecas nativas, un teléfono real solo usa una de ellas y las otras dos son peso muerto. Compilar solo para `android-arm64` baja el APK de unos 50 MB a unos 17 MB sin tocar una línea de código de la app.
+
+- Consecuencia: el APK resultante **no instala en teléfonos de 32 bits** ( gama baja de 2017-2018 y Android Go Edition) ni en teléfonos con Intel Atom. Cubre todo celular comprado desde mediados de 2017, que es la práctica totalidad del parque actual. Para probar en el emulador de Android Studio se usa `flutter run`, que compila solo para la arquitectura del dispositivo conectado.
+
+- Si un cliente no puede instalar, el APK de 32 bits se genera en el momento con `tool\build_apk.ps1 -TargetPlatform android-arm` (unos 15 MB). No hace falta mantener una segunda versión.
+
+- El nombre que aparece bajo el ícono en el launcher del teléfono es el `android:label` del manifiesto, hoy "Mercería Trinito". No es el `name:` de `pubspec.yaml` (el nombre del paquete Dart) ni el `applicationId` (el identificador interno, `com.example.pedidos_apartados_app`), que no cambian con el nombre comercial porque alteran la identidad de la app en el teléfono.
+
+- Antes de enviar un APK a un cliente hay que **incrementar el número de build** en `pubspec.yaml` (`version: 0.1.0+N`). Android rechaza instalar una actualización cuyo número de build no sea mayor al ya instalado, y obliga al cliente a desinstalar la app, perdiendo todos sus datos.
+
+- El APK se firma con las claves de depuración, que están atadas a la máquina que compiló. Si se regeneran, ninguna actualización podrá instalarse sobre una app ya instalada. Conviene generar una clave de firma propia antes de que el primer cliente instale la app.
 
 ## Diálogos de Confirmación
 

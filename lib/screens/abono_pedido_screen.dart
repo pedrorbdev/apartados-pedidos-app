@@ -31,7 +31,12 @@ class _AbonoPedidoScreenState extends State<AbonoPedidoScreen>
   @override
   void initState() {
     super.initState();
-    _fechaInicial = DateTime.now();
+    final hoy = DateTime.now();
+    // `_fecha` arranca a medianoche, como lo devuelve el selector, así que
+    // `_fechaInicial` también se recorta a su día: si conservara la hora,
+    // volver a elegir el mismo día en el selector marcaría `hayCambios` y
+    // pediría descartar cambios sin que nada haya cambiado.
+    _fechaInicial = DateTime(hoy.year, hoy.month, hoy.day);
     _fecha = _fechaInicial;
     _fechaController = TextEditingController(text: formatearFecha(_fecha));
     _montoController.addListener(_alEscribir);
@@ -54,10 +59,11 @@ class _AbonoPedidoScreenState extends State<AbonoPedidoScreen>
   }
 
   Future<void> _seleccionarFecha() async {
+    final hoy = DateTime.now();
     final fecha = await showDatePicker(
       context: context,
       initialDate: _fecha,
-      firstDate: DateTime(2020),
+      firstDate: DateTime(hoy.year, hoy.month, hoy.day),
       lastDate: DateTime(2030),
     );
     if (fecha != null) {
@@ -68,6 +74,8 @@ class _AbonoPedidoScreenState extends State<AbonoPedidoScreen>
     }
   }
 
+  String? _validarFecha(String? value) => validarAbonoFechaNoPasada(_fecha);
+
   String? _validarMonto(String? value) {
     return validarAbonoContrahSaldo(
       valorMonto: value,
@@ -77,7 +85,7 @@ class _AbonoPedidoScreenState extends State<AbonoPedidoScreen>
 
   Future<void> _guardar() async {
     if (!_formKey.currentState!.validate()) {
-      _mostrarAviso('Revisa el monto del abono antes de guardarlo');
+      _mostrarAviso('Revisa los campos marcados antes de guardar');
       return;
     }
     final abono = Abono(
@@ -115,7 +123,9 @@ class _AbonoPedidoScreenState extends State<AbonoPedidoScreen>
                 controller: _fechaController,
                 readOnly: true,
                 onTap: _seleccionarFecha,
-                decoration: _decoration(
+                validator: _validarFecha,
+                errorBuilder: errorReservado,
+                decoration: decoracionCampo(
                   'Fecha del abono',
                   Icons.calendar_today_outlined,
                 ),

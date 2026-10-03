@@ -175,6 +175,25 @@ String? validarAbonoContrahSaldo({
   return null;
 }
 
+/// Un abono se registra hoy o después: una fecha anterior es un pago que la
+/// app no puede respaldar.
+///
+/// La comparación es **por día del calendario**, no por instante: `showDatePicker`
+/// devuelve la fecha a medianoche, así que comparar contra `DateTime.now()` tal
+/// cual rechazaría el abono de *hoy* en cuanto pasara de las 00:00. Por eso los
+/// dos operandos se recortan a su día antes de ordenarse.
+///
+/// [ahora] es inyectable para las pruebas, igual que en `depurarHistorial`.
+String? validarAbonoFechaNoPasada(DateTime fecha, {DateTime? ahora}) {
+  final hoy = ahora ?? DateTime.now();
+  final piso = DateTime(hoy.year, hoy.month, hoy.day);
+  final dia = DateTime(fecha.year, fecha.month, fecha.day);
+  if (dia.isBefore(piso)) {
+    return 'La fecha del abono no puede ser anterior a hoy';
+  }
+  return null;
+}
+
 String formatearMonto(double monto) => '\$${monto.toStringAsFixed(2)}';
 
 String formatearFecha(DateTime fecha) {
