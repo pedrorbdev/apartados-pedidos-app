@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
-        android:label="pedidos_apartados_app"
+        android:label="Mercería Trinito"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

@@ -71,6 +71,24 @@ Los valores hexadecimales para el ThemeData, con el rol que cumple cada uno:
 
 - La lógica es compartida: un único componente (el diálogo de confirmación más un mixin) controla el bloqueo de salida en todas las pantallas, de modo que agregar un formulario nuevo no duplique la implementación.
 
+## Compilación y Distribución
+
+- La app se distribuye como APK instalado a mano, no por Google Play. El archivo se genera con el script `tool/build_apk.ps1`, que encapsula el comando de compilación y verifica el tamaño del resultado.
+
+- **Requisito previo: la carpeta del proyecto no puede tener acentos ni tildes.** El paso que compila el código a nativo (`gen_snapshot`) no es capaz de leer rutas con caracteres no ASCII y el build falla con `Unable to read file: ...app.dill`, aunque el archivo exista. Es un problema de Windows, no del proyecto: ocurre con la codificación ANSI 1252 del sistema. Por eso el proyecto debe vivir en una ruta como `C:\src\apartados-pedidos-app` y no en una carpeta de usuario con tilde. Si el script detecta una ruta con acentos, se detiene y avisa en vez de producir un error incomprensible a mitad de la compilación.
+
+- **Por qué el script es obligatorio:** Flutter compila el motor gráfico y el código Dart a código nativo, y `flutter build apk --release` incluye las tres arquitecturas de CPU (arm64-v8a, armeabi-v7a y x86_64) en un solo archivo. Como el 98% del APK son esas bibliotecas nativas, un teléfono real solo usa una de ellas y las otras dos son peso muerto. Compilar solo para `android-arm64` baja el APK de unos 50 MB a unos 17 MB sin tocar una línea de código de la app.
+
+- Consecuencia: el APK resultante **no instala en teléfonos de 32 bits** ( gama baja de 2017-2018 y Android Go Edition) ni en teléfonos con Intel Atom. Cubre todo celular comprado desde mediados de 2017, que es la práctica totalidad del parque actual. Para probar en el emulador de Android Studio se usa `flutter run`, que compila solo para la arquitectura del dispositivo conectado.
+
+- Si un cliente no puede instalar, el APK de 32 bits se genera en el momento con `tool\build_apk.ps1 -TargetPlatform android-arm` (unos 15 MB). No hace falta mantener una segunda versión.
+
+- El nombre que aparece bajo el ícono en el launcher del teléfono es el `android:label` del manifiesto, hoy "Mercería Trinito". No es el `name:` de `pubspec.yaml` (el nombre del paquete Dart) ni el `applicationId` (el identificador interno, `com.example.pedidos_apartados_app`), que no cambian con el nombre comercial porque alteran la identidad de la app en el teléfono.
+
+- Antes de enviar un APK a un cliente hay que **incrementar el número de build** en `pubspec.yaml` (`version: 0.1.0+N`). Android rechaza instalar una actualización cuyo número de build no sea mayor al ya instalado, y obliga al cliente a desinstalar la app, perdiendo todos sus datos.
+
+- El APK se firma con las claves de depuración, que están atadas a la máquina que compiló. Si se regeneran, ninguna actualización podrá instalarse sobre una app ya instalada. Conviene generar una clave de firma propia antes de que el primer cliente instale la app.
+
 ## Diálogos de Confirmación
 
 - Toda acción que el usuario no pueda deshacer (eliminar un abono, cambiar el estado de un pedido, descartar cambios) debe confirmar mediante un diálogo con el diseño aquí definido. Es la única pieza autorizada: no se construyen `AlertDialog` sueltos en las pantallas.
