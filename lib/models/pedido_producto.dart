@@ -1,6 +1,21 @@
+import 'package:flutter/material.dart';
+
+import '../theme/app_colors.dart';
 import 'abono.dart';
 
-enum EstadoPedido { pendiente, retrasado, entregado, cancelado }
+enum EstadoPedido { pendiente, pagado, retrasado, entregado, cancelado }
+
+extension EstadoPedidoLabel on EstadoPedido {
+  String get label => switch (this) {
+    EstadoPedido.pendiente => 'Pendiente',
+    EstadoPedido.pagado => 'Pagado',
+    EstadoPedido.retrasado => 'Retrasado',
+    EstadoPedido.entregado => 'Entregado',
+    EstadoPedido.cancelado => 'Cancelado',
+  };
+
+  Color get color => AppColors.alert;
+}
 
 const Object _sinCambio = Object();
 
@@ -17,6 +32,10 @@ class PedidoProducto {
   final String? nota;
   final List<Abono> abonos;
 
+  /// Sello de auditoría: cuándo pasó al historial. Nulo mientras el pedido
+  /// está abierto. No es editable ni se muestra fuera del historial.
+  final DateTime? fechaCierre;
+
   const PedidoProducto({
     required this.id,
     required this.cliente,
@@ -29,6 +48,7 @@ class PedidoProducto {
     this.anticipo,
     this.nota,
     this.abonos = const [],
+    this.fechaCierre,
   });
 
   PedidoProducto copyWith({
@@ -41,6 +61,7 @@ class PedidoProducto {
     Object? anticipo = _sinCambio,
     Object? nota = _sinCambio,
     List<Abono>? abonos,
+    Object? fechaCierre = _sinCambio,
   }) {
     return PedidoProducto(
       id: id,
@@ -54,6 +75,9 @@ class PedidoProducto {
       anticipo: anticipo == _sinCambio ? this.anticipo : anticipo as double?,
       nota: nota == _sinCambio ? this.nota : nota as String?,
       abonos: abonos ?? this.abonos,
+      fechaCierre: fechaCierre == _sinCambio
+          ? this.fechaCierre
+          : fechaCierre as DateTime?,
     );
   }
 
@@ -70,8 +94,11 @@ class PedidoProducto {
     return DateTime.now().isAfter(limite);
   }
 
-  EstadoPedido get estadoEfectivo =>
-      esPendienteVencido ? EstadoPedido.retrasado : estado;
+  EstadoPedido get estadoEfectivo {
+    if (esCerrado) return estado;
+    if (estaPagado) return EstadoPedido.pagado;
+    return esPendienteVencido ? EstadoPedido.retrasado : estado;
+  }
 
   double get totalAbonado =>
       abonos.fold<double>(0, (suma, abono) => suma + abono.monto);
@@ -85,6 +112,15 @@ class PedidoProducto {
   }
 
   bool get saldoNegativo => (saldo ?? 0) < 0;
+
+  // El estado Pagado nunca se guarda en el campo `estado`: se deriva del saldo
+  // para que volver atrás sea automático (borrar un abono o subir el costo
+  // devuelve el pedido a Pendiente/Retrasado) y para que no pueda quedar
+  // pegado en el registro.
+  bool get estaPagado {
+    final saldoActual = saldo;
+    return !esCerrado && saldoActual != null && saldoActual <= 0;
+  }
 
   double? get topeAbono {
     final saldoActual = saldo;

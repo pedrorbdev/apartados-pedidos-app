@@ -73,7 +73,7 @@ Convenciones:
 
 ## Imágenes de referencia
 
-- **Control:** un botón con `Icons.add_photo_alternate_outlined` y el texto "Agregar imágenes" que abre `showModalBottomSheet` con dos opciones: "Elegir de la galería" (`ImagePicker.pickMultiImage`) y "Tomar foto" (`ImagePicker.pickImage` con `ImageSource.camera`).
+- **Control:** una zona a todo el ancho con borde punteado (radio 12, fondo blanco) que abre `showModalBottomSheet` con dos opciones: "Elegir de la galería" (`ImagePicker.pickMultiImage`) y "Tomar foto" (`ImagePicker.pickImage` con `ImageSource.camera`). Tiene dos estados: vacía, con `Icons.add_photo_alternate_outlined` dentro de un círculo de `AppColors.surface`, el texto "Agregar imágenes" y el subtítulo "Desde la galería o la cámara"; con imágenes, se compacta a una fila con el ícono, el conteo ("N imágenes · Agregar más") y un `chevron_right`. La tira de miniaturas queda siempre debajo de la zona, sin cambios.
 - **Límites:** ambas llamadas usan `maxWidth: 1600` e `imageQuality: 85` para no llenar la caché con fotos de 12 MP.
 - **Lista local:** los archivos devueltos se anexan a `_imagenes` deduplicando por ruta, de modo que combinar galería y cámara nunca repite la misma imagen.
 - **Miniaturas:** tira horizontal con un `ImagenMiniatura` por imagen y una `X` para quitarla. Quitar una imagen solo la saca de la lista; no borra el archivo de la caché.
@@ -116,6 +116,7 @@ export 'imagen_miniatura_web.dart'
 - [ ] Guardar con el switch apagado y sin costo crea la manualidad con `costo == null` y `pagado == false`.
 - [ ] El registro nuevo aparece en el listado con estado "Pendiente" y el `id` generado `m###`.
 - [ ] "Elegir de la galería" agrega una o varias imágenes a la tira de miniaturas.
+- [ ] La zona de imágenes se ve punteada y a todo el ancho cuando está vacía, y se compacta a una fila con el conteo cuando ya hay imágenes.
 - [ ] "Tomar foto" agrega la foto capturada a la misma tira.
 - [ ] Elegir dos veces la misma imagen no la duplica.
 - [ ] La `X` de una miniatura la quita de la tira.
@@ -136,6 +137,7 @@ export 'imagen_miniatura_web.dart'
 - **Sí:** `retrieveLostData()` al abrir el formulario. Sin esto, Android puede perder en silencio la foto si mata la `Activity` bajo presión de memoria.
 - **Sí:** teléfono requerido y "Pagado" como switch independiente de `EstadoManualidad`. Son datos de contacto y de cobro, no estado del trabajo.
 - **Sí:** `usuarioDemo` compartido en `lib/data/`, no replicado en cada pantalla.
+- **Sí:** zona de imágenes con borde punteado dibujado con un `CustomPainter` privado en la pantalla. `BoxDecoration` no soporta bordes discontinuos y una dependencia de paquetes para un solo uso no lo justifica; el painter es trivial de extraer a `lib/widgets/` si aparece un segundo call site.
 - **No:** copiar la imagen a un directorio permanente con `path_provider`. La ruta en caché es suficiente para esta spec y evita otra dependencia.
 - **No:** subir a Supabase Storage ni mostrar las imágenes en la card del listado. Requiere el módulo de Storage, que no existe.
 - **No:** cámara en escritorio (`cameraDelegate`). Los targets del proyecto son Android e iOS.

@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import '../data/mock_pedidos_productos.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
+import '../widgets/filtro_lista.dart';
 import '../widgets/validacion_pedido.dart';
+import 'historial_pedidos_screen.dart';
 import 'nuevo_pedido_producto_screen.dart';
 import 'pedido_producto_detalle_screen.dart';
 
@@ -15,6 +18,19 @@ class PedidosProductosScreen extends StatefulWidget {
 }
 
 class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
+  late final FiltroLista<PedidoProducto> _filtro = FiltroLista(_calcularFiltrados);
+
+  /// SPEC 17: el buscador no depende de nada que cambie, así que se construye
+  /// una vez y se devuelve siempre la misma instancia. `updateChild` ve el mismo
+  /// widget y no baja a reconstruir el `TextField`.
+  Widget? _buscador;
+
+  /// Lo mismo con la fila de chips y la del rango: dependen de `_estado` y
+  /// `_rango`, no del texto, así que escribir en el buscador las deja intactas.
+  /// Se invalidan al cambiar un chip o el rango, no al teclear.
+  Widget? _chips;
+  Widget? _rangoVisible;
+
   String _query = '';
   EstadoPedido? _estado;
   DateTimeRange? _rango;
@@ -27,10 +43,11 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
       _query = '';
       _estado = null;
       _rango = null;
+      _invalidarCabecera();
     });
   }
 
-  List<PedidoProducto> get _filtrados {
+  List<PedidoProducto> _calcularFiltrados() {
     final q = _query.trim().toLowerCase();
     return mockPedidosProductos.where((p) {
       final coincideBusqueda =
@@ -47,6 +64,18 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
           coincideEstado &&
           coincideRango;
     }).toList();
+  }
+
+  void _invalidarCabecera() {
+    _chips = null;
+    _rangoVisible = null;
+  }
+
+  void _seleccionarEstado(EstadoPedido? estado) {
+    setState(() {
+      _estado = estado;
+      _invalidarCabecera();
+    });
   }
 
   Future<void> _abrirDetalle(PedidoProducto pedido) async {
@@ -78,115 +107,65 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
       initialDateRange: _rango,
     );
     if (rango != null) {
-      setState(
-        () => _rango = DateTimeRange(
+      setState(() {
+        _rango = DateTimeRange(
           start: DateUtils.dateOnly(rango.start),
           end: DateUtils.dateOnly(rango.end),
-        ),
-      );
+        );
+        _invalidarCabecera();
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final registros = _filtrados;
+    _filtro.refiltrar();
+    final registros = _filtro.items;
     return Scaffold(
-      appBar: AppBar(title: const Text('Pedidos de Productos')),
+      appBar: AppBar(
+        title: const Text('Pedidos de Productos'),
+        actions: [
+          IconButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const HistorialPedidosScreen(),
+              ),
+            ),
+            tooltip: 'Historial',
+            icon: const Icon(Icons.history),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: TextField(
+            child: _buscador ??= TextField(
               onChanged: (value) => setState(() => _query = value),
               decoration: InputDecoration(
                 hintText: 'Buscar por cliente o producto',
                 prefixIcon: const Icon(Icons.search),
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
+                border: bordeBusqueda,
+                enabledBorder: bordeBusqueda,
+                focusedBorder: bordeBusquedaFoco,
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _chipEstado(null, 'Todos'),
-                        ...EstadoPedido.values.map(
-                          (e) => _chipEstado(e, _nombreEstado(e)),
-                        ),
-                        IconButton(
-                          onPressed: _seleccionarRango,
-                          tooltip: 'Filtrar por fechas',
-                          padding: EdgeInsets.zero,
-                          icon: Icon(
-                            Icons.date_range,
-                            color: _rango == null
-                                ? AppColors.text
-                                : AppColors.secondary,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (_rango != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${formatearFecha(_rango!.start)} — '
-                      '${formatearFecha(_rango!.end)}',
-                      style: const TextStyle(color: AppColors.text),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => setState(() => _rango = null),
-                    borderRadius: BorderRadius.circular(12),
-                    child: const Padding(
-                      padding: EdgeInsets.all(4),
-                      child: Icon(Icons.close, size: 18, color: AppColors.text),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          _chips ??= _construirChips(),
+          if (_rango != null) _rangoVisible ??= _construirRangoVisible(),
           Expanded(
             child: registros.isEmpty
                 ? _ListaVacia(
                     hayFiltros: _hayFiltros,
                     onQuitarFiltros: _quitarFiltros,
                   )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: registros.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      return _PedidoCard(
-                        pedido: registros[index],
-                        onTap: _abrirDetalle,
-                      );
-                    },
-                  ),
+                : _filtro.pintar(_construirLista),
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'fab-productos',
         onPressed: () async {
           final pedido = await Navigator.push<PedidoProducto>(
             context,
@@ -215,11 +194,83 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
               ),
             );
         },
-        backgroundColor: AppColors.secondary,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         tooltip: 'Agregar nuevo registro',
         child: const Icon(Icons.add),
       ),
+    );
+  }
+
+  Widget _construirChips() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _chipEstado(null, 'Todos'),
+                  ...EstadoPedido.values.map((e) => _chipEstado(e, e.label)),
+                  IconButton(
+                    onPressed: _seleccionarRango,
+                    tooltip: 'Filtrar por fechas',
+                    padding: EdgeInsets.zero,
+                    icon: Icon(
+                      Icons.date_range,
+                      color: _rango == null
+                          ? AppColors.text
+                          : AppColors.secondary,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _construirRangoVisible() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '${formatearFecha(_rango!.start)} — '
+              '${formatearFecha(_rango!.end)}',
+              style: const TextStyle(color: AppColors.text),
+            ),
+          ),
+          InkWell(
+            onTap: () => setState(() {
+              _rango = null;
+              _invalidarCabecera();
+            }),
+            borderRadius: BorderRadius.circular(12),
+            child: const Padding(
+              padding: EdgeInsets.all(4),
+              child: Icon(Icons.close, size: 18, color: AppColors.text),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _construirLista(List<PedidoProducto> items) {
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: items.length,
+      separatorBuilder: (context, index) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        return _PedidoCard(pedido: items[index], onTap: _abrirDetalle);
+      },
     );
   }
 
@@ -238,7 +289,7 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
       child: ChoiceChip(
         label: Text(label),
         selected: seleccionado,
-        onSelected: (_) => setState(() => _estado = estado),
+        onSelected: (_) => _seleccionarEstado(estado),
       ),
     );
   }
@@ -269,7 +320,7 @@ class _PedidoCard extends StatelessWidget {
                     child: Text(
                       pedido.cliente,
                       style: const TextStyle(
-                        color: AppColors.text,
+                        color: AppColors.secondary,
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                       ),
@@ -409,20 +460,15 @@ class _EstadoBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (pedido.estadoEfectivo) {
-      EstadoPedido.pendiente => AppColors.secondary,
-      EstadoPedido.retrasado => AppColors.alert,
-      EstadoPedido.entregado => AppColors.primary,
-      EstadoPedido.cancelado => AppColors.alert,
-    };
+    final estado = pedido.estadoEfectivo;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: color,
+        color: estado.color,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
-        _nombreEstado(pedido.estadoEfectivo),
+        estado.label,
         style: const TextStyle(
           color: Colors.white,
           fontSize: 12,
@@ -431,13 +477,4 @@ class _EstadoBadge extends StatelessWidget {
       ),
     );
   }
-}
-
-String _nombreEstado(EstadoPedido estado) {
-  return switch (estado) {
-    EstadoPedido.pendiente => 'Pendiente',
-    EstadoPedido.retrasado => 'Retrasado',
-    EstadoPedido.entregado => 'Entregado',
-    EstadoPedido.cancelado => 'Cancelado',
-  };
 }

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../data/mock_pedidos_productos.dart';
+import '../data/usuario_demo.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
 import '../widgets/confirmar_salida.dart';
+import '../widgets/decoracion_campo.dart';
 import '../widgets/validacion_pedido.dart';
-
-const String usuarioDemo = 'Susy Torres';
 
 class NuevoPedidoProductoScreen extends StatefulWidget {
   const NuevoPedidoProductoScreen({super.key});
@@ -185,22 +185,25 @@ class _NuevoPedidoProductoScreenState extends State<NuevoPedidoProductoScreen>
               TextFormField(
                 controller: _clienteController,
                 validator: validarObligatorio,
+                errorBuilder: errorReservado,
                 textCapitalization: TextCapitalization.words,
-                decoration: _decoration('Cliente', Icons.person_outline),
+                decoration: decoracionCampo('Cliente', Icons.person_outline),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _telefonoController,
-                validator: validarObligatorio,
+                validator: validarTelefono,
+                errorBuilder: errorReservado,
                 keyboardType: TextInputType.phone,
-                decoration: _decoration('Teléfono', Icons.phone_outlined),
+                decoration: decoracionCampo('Teléfono', Icons.phone_outlined),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _productoController,
                 validator: validarObligatorio,
+                errorBuilder: errorReservado,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: _decoration(
+                decoration: decoracionCampo(
                   'Producto',
                   Icons.shopping_bag_outlined,
                 ),
@@ -210,9 +213,24 @@ class _NuevoPedidoProductoScreenState extends State<NuevoPedidoProductoScreen>
                 controller: _fechaController,
                 readOnly: true,
                 onTap: _seleccionarFecha,
-                decoration: _decoration(
+                decoration: decoracionCampo(
                   'Fecha solicitada',
                   Icons.calendar_today_outlined,
+                  reservaError: false,
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                key: _anticipoKey,
+                controller: _anticipoController,
+                validator: _validarAnticipo,
+                errorBuilder: errorReservado,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: decoracionCampo(
+                  'Anticipo (opcional)',
+                  Icons.payments_outlined,
                 ),
               ),
               const SizedBox(height: 16),
@@ -220,22 +238,13 @@ class _NuevoPedidoProductoScreenState extends State<NuevoPedidoProductoScreen>
                 key: _costoKey,
                 controller: _costoController,
                 validator: _validarCosto,
+                errorBuilder: errorReservado,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: _decoration('Costo (opcional)', Icons.attach_money),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                key: _anticipoKey,
-                controller: _anticipoController,
-                validator: _validarAnticipo,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: _decoration(
-                  'Anticipo (opcional)',
-                  Icons.payments_outlined,
+                decoration: decoracionCampo(
+                  'Costo (opcional)',
+                  Icons.attach_money,
                 ),
               ),
               const SizedBox(height: 16),
@@ -243,9 +252,10 @@ class _NuevoPedidoProductoScreenState extends State<NuevoPedidoProductoScreen>
                 controller: _notaController,
                 textCapitalization: TextCapitalization.sentences,
                 maxLines: 3,
-                decoration: _decoration(
+                decoration: decoracionCampo(
                   'Nota (opcional)',
                   Icons.notes_outlined,
+                  reservaError: false,
                 ),
               ),
               const SizedBox(height: 24),
@@ -262,19 +272,6 @@ class _NuevoPedidoProductoScreenState extends State<NuevoPedidoProductoScreen>
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  InputDecoration _decoration(String label, IconData icon) {
-    return InputDecoration(
-      labelText: label,
-      prefixIcon: Icon(icon, color: AppColors.primary),
-      filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide.none,
       ),
     );
   }

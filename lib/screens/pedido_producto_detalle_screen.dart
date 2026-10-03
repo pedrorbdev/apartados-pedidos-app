@@ -5,6 +5,7 @@ import '../models/abono.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
 import '../widgets/confirmar_salida.dart';
+import '../widgets/decoracion_campo.dart';
 import '../widgets/dialogo_confirmacion.dart';
 import '../widgets/validacion_pedido.dart';
 import 'abono_pedido_screen.dart';
@@ -69,6 +70,57 @@ class _PedidoProductoDetalleScreenState
       _pedido.estado != _estadoInicial ||
       !listEquals(_abonosInicial, _pedido.abonos);
 
+  // Sin costo definido `topeAbono` es null y el pedido sigue admitiendo abonos;
+  // con el saldo cubierto el tope es 0 y no hay nada más que cobrar.
+  bool get _puedeAgregarAbono => !_pedido.esCerrado && _pedido.topeAbono != 0;
+
+  // SPEC 17: el resumen y los abonos no cambian al escribir en un campo, pero
+  // se recreaban en cada `build` y eso los marcaba como sucios. Guardar la
+  // instancia ya construida y devolverla tal cual mientras el pedido no cambie
+  // hace que `updateChild` las reuse y sus elementos no se reconstruyan.
+  //
+  // El precio es que una tarjeta cacheada no vuelve a leer el tema ni la escala
+  // de texto: si el sistema los cambiara con la pantalla abierta, el resumen
+  // quedaría viejo hasta el próximo cambio de pedido. Aceptable porque la app
+  // tiene un solo tema fijo (`AppColors`) y ninguna pantalla cambia de tema en
+  // vivo.
+  Widget? _resumen;
+  Widget? _abonos;
+
+  /// Los abonos de `_pedido`, ordenados por fecha descendente y con su índice
+  /// original para el borrado. Ordenarlos acá y no en `_AbonosCard` evita
+  /// recomputar el orden en cada reconstrucción de la pantalla.
+  List<MapEntry<int, Abono>> _abonosOrdenados(List<Abono> abonos) {
+    final cache = _ordenAbonos;
+    if (cache != null && identical(cache.origen, abonos)) {
+      return cache.ordenados;
+    }
+    final ordenados = abonos.asMap().entries.toList()
+      ..sort((a, b) => b.value.fecha.compareTo(a.value.fecha));
+    _ordenAbonos = (origen: abonos, ordenados: ordenados);
+    return ordenados;
+  }
+
+  ({List<Abono> origen, List<MapEntry<int, Abono>> ordenados})? _ordenAbonos;
+
+  Widget _construirResumen() => _resumen ??= _ResumenFinancieroCard(
+    key: const Key('resumen-financiero'),
+    pedido: _pedido,
+  );
+
+  Widget _construirAbonos() => _abonos ??= _AbonosCard(
+    key: const Key('abonos'),
+    abonos: _abonosOrdenados(_pedido.abonos),
+    onAgregar: _puedeAgregarAbono ? _agregarAbono : null,
+    onEliminar: _pedido.esCerrado ? null : _eliminarAbono,
+  );
+
+  void _invalidarCachesDePedido() {
+    _resumen = null;
+    _abonos = null;
+    _ordenAbonos = null;
+  }
+
   void _alEditarCampos() {
     final modificados = _hayCamposModificados;
     if (modificados != _camposModificados) {
@@ -76,9 +128,35 @@ class _PedidoProductoDetalleScreenState
     }
   }
 
-  void _revalidarAnticipo() => _anticipoKey.currentState?.validate();
+  /// SPEC 17: el listener de un controller dispara en cada tecla, y `validate()`
+  /// es un `setState` extra sobre el campo vecino. Estos dos son el monto que
+  /// se validó por última vez, ya interpretado con [parseMonto], y sirven para
+  /// no repetir la validación cruzada cuando la tecla no cambió el monto: un
+  /// punto o un cero de más escriben distinto y valen igual.
+  ///
+  /// El error sigue apareciendo en el mismo momento: si el monto cambió se
+  /// revalida siempre, así que escribir "150" desde vacío revalida en cada
+  /// dígito, que es lo que hay que ver.
+  double? _costoValidado;
+  double? _anticipoValidado;
 
-  void _revalidarCosto() => _costoKey.currentState?.validate();
+  void _revalidarAnticipo() {
+    final costo = parseMonto(_costoController.text);
+    if (costo == _costoValidado) {
+      return;
+    }
+    _costoValidado = costo;
+    _anticipoKey.currentState?.validate();
+  }
+
+  void _revalidarCosto() {
+    final anticipo = parseMonto(_anticipoController.text);
+    if (anticipo == _anticipoValidado) {
+      return;
+    }
+    _anticipoValidado = anticipo;
+    _costoKey.currentState?.validate();
+  }
 
   @override
   void initState() {
@@ -209,7 +287,10 @@ class _PedidoProductoDetalleScreenState
       return;
     }
     final abonos = [..._pedido.abonos]..removeAt(indice);
-    setState(() => _pedido = _pedido.copyWith(abonos: abonos));
+    setState(() {
+      _pedido = _pedido.copyWith(abonos: abonos);
+      _invalidarCachesDePedido();
+    });
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -238,14 +319,26 @@ class _PedidoProductoDetalleScreenState
       );
       return;
     }
-    setState(
-      () => _pedido = _pedido.copyWith(abonos: [..._pedido.abonos, abono]),
-    );
+    final estadoAntes = _pedido.estadoEfectivo;
+    setState(() {
+      _pedido = _pedido.copyWith(abonos: [..._pedido.abonos, abono]);
+      _invalidarCachesDePedido();
+    });
+    final monto = formatearMonto(abono.monto);
+    final sePago =
+        estadoAntes != EstadoPedido.pagado &&
+        _pedido.estadoEfectivo == EstadoPedido.pagado;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('Abono de ${formatearMonto(abono.monto)} registrado'),
+          content: Text(
+            sePago
+                ? 'Abono de $monto registrado. '
+                      'El pedido quedó pagado por completo.'
+                : 'Abono de $monto registrado',
+          ),
+          backgroundColor: sePago ? AppColors.primary : null,
         ),
       );
   }
@@ -265,7 +358,13 @@ class _PedidoProductoDetalleScreenState
     if (!confirmado || !mounted) {
       return;
     }
-    setState(() => _pedido = _pedido.copyWith(estado: nuevoEstado));
+    setState(() {
+      _pedido = _pedido.copyWith(
+        estado: nuevoEstado,
+        fechaCierre: DateTime.now(),
+      );
+      _invalidarCachesDePedido();
+    });
   }
 
   Future<void> _guardar() async {
@@ -294,7 +393,7 @@ class _PedidoProductoDetalleScreenState
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
-            child: Center(child: _EstadoBadge(estado: _pedido.estado)),
+            child: Center(child: _EstadoBadge(estado: _pedido.estadoEfectivo)),
           ),
         ],
       ),
@@ -368,33 +467,32 @@ class _PedidoProductoDetalleScreenState
                 ),
               ),
               const SizedBox(height: 16),
-              _ResumenFinancieroCard(pedido: _pedido),
+              _construirResumen(),
               const SizedBox(height: 16),
-              _AbonosCard(
-                pedido: _pedido,
-                onAgregar: _pedido.esCerrado ? null : _agregarAbono,
-                onEliminar: _pedido.esCerrado ? null : _eliminarAbono,
-              ),
+              _construirAbonos(),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _clienteController,
                 validator: validarObligatorio,
+                errorBuilder: errorReservado,
                 textCapitalization: TextCapitalization.words,
-                decoration: _decoration('Cliente', Icons.person_outline),
+                decoration: decoracionCampo('Cliente', Icons.person_outline),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _telefonoController,
-                validator: validarObligatorio,
+                validator: validarTelefono,
+                errorBuilder: errorReservado,
                 keyboardType: TextInputType.phone,
-                decoration: _decoration('Teléfono', Icons.phone_outlined),
+                decoration: decoracionCampo('Teléfono', Icons.phone_outlined),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _productoController,
                 validator: validarObligatorio,
+                errorBuilder: errorReservado,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: _decoration(
+                decoration: decoracionCampo(
                   'Producto',
                   Icons.shopping_bag_outlined,
                 ),
@@ -404,9 +502,10 @@ class _PedidoProductoDetalleScreenState
                 controller: _fechaController,
                 readOnly: true,
                 onTap: _seleccionarFecha,
-                decoration: _decoration(
+                decoration: decoracionCampo(
                   'Fecha solicitada',
                   Icons.calendar_today_outlined,
+                  reservaError: false,
                 ),
               ),
               const SizedBox(height: 16),
@@ -414,20 +513,25 @@ class _PedidoProductoDetalleScreenState
                 key: _costoKey,
                 controller: _costoController,
                 validator: _validarCosto,
+                errorBuilder: errorReservado,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: _decoration('Costo (opcional)', Icons.attach_money),
+                decoration: decoracionCampo(
+                  'Costo (opcional)',
+                  Icons.attach_money,
+                ),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 key: _anticipoKey,
                 controller: _anticipoController,
                 validator: _validarAnticipo,
+                errorBuilder: errorReservado,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: _decoration(
+                decoration: decoracionCampo(
                   'Anticipo (opcional)',
                   Icons.payments_outlined,
                 ),
@@ -437,9 +541,10 @@ class _PedidoProductoDetalleScreenState
                 controller: _notaController,
                 textCapitalization: TextCapitalization.sentences,
                 maxLines: 3,
-                decoration: _decoration(
+                decoration: decoracionCampo(
                   'Nota (opcional)',
                   Icons.notes_outlined,
+                  reservaError: false,
                 ),
               ),
               const SizedBox(height: 24),
@@ -485,23 +590,10 @@ class _PedidoProductoDetalleScreenState
       ),
     );
   }
-
-  InputDecoration _decoration(String label, IconData icon) {
-    return InputDecoration(
-      labelText: label,
-      prefixIcon: Icon(icon, color: AppColors.primary),
-      filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide.none,
-      ),
-    );
-  }
 }
 
 class _ResumenFinancieroCard extends StatelessWidget {
-  const _ResumenFinancieroCard({required this.pedido});
+  const _ResumenFinancieroCard({super.key, required this.pedido});
 
   final PedidoProducto pedido;
 
@@ -562,7 +654,7 @@ class _ResumenFinancieroCard extends StatelessWidget {
                     ? formatearMonto(saldo.abs())
                     : formatearMonto(saldo),
                 destacado: true,
-                color: saldo <= 0 ? AppColors.alert : AppColors.primary,
+                color: saldo < 0 ? AppColors.alert : AppColors.primary,
               ),
             if (pedido.saldoNegativo) ...[
               const SizedBox(height: 8),
@@ -673,20 +765,22 @@ class _FilaResumen extends StatelessWidget {
 
 class _AbonosCard extends StatelessWidget {
   const _AbonosCard({
-    required this.pedido,
+    super.key,
+    required this.abonos,
     required this.onAgregar,
     required this.onEliminar,
   });
 
-  final PedidoProducto pedido;
+  /// Ya ordenados por fecha descendente. Ordenarlos acá los volvería a
+  /// recomputar en cada reconstrucción de la pantalla, que es exactamente lo
+  /// que este widget existe para no hacer.
+  final List<MapEntry<int, Abono>> abonos;
+
   final VoidCallback? onAgregar;
   final void Function(int indice)? onEliminar;
 
   @override
   Widget build(BuildContext context) {
-    final abonos = pedido.abonos.asMap().entries.toList()
-      ..sort((a, b) => b.value.fecha.compareTo(a.value.fecha));
-
     return Card(
       elevation: 0,
       color: Colors.white,
@@ -722,8 +816,8 @@ class _AbonosCard extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: onAgregar,
                 style: OutlinedButton.styleFrom(
-                  backgroundColor: AppColors.secondary,
-                  foregroundColor: AppColors.text,
+                  backgroundColor: AppColors.surface,
+                  foregroundColor: AppColors.secondary,
                   side: const BorderSide(color: AppColors.secondary),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 24,
@@ -795,20 +889,14 @@ class _EstadoBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (estado) {
-      EstadoPedido.pendiente => AppColors.secondary,
-      EstadoPedido.retrasado => AppColors.alert,
-      EstadoPedido.entregado => AppColors.primary,
-      EstadoPedido.cancelado => AppColors.alert,
-    };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: color,
+        color: estado.color,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
-        _nombreEstado(estado),
+        estado.label,
         style: const TextStyle(
           color: Colors.white,
           fontSize: 12,
@@ -817,13 +905,4 @@ class _EstadoBadge extends StatelessWidget {
       ),
     );
   }
-}
-
-String _nombreEstado(EstadoPedido estado) {
-  return switch (estado) {
-    EstadoPedido.pendiente => 'Pendiente',
-    EstadoPedido.retrasado => 'Retrasado',
-    EstadoPedido.entregado => 'Entregado',
-    EstadoPedido.cancelado => 'Cancelado',
-  };
 }

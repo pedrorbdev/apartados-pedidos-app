@@ -3,6 +3,11 @@ import 'package:flutter/material.dart';
 import '../data/mock_manualidades.dart';
 import '../models/manualidad.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
+import '../widgets/filtro_lista.dart';
+import 'historial_manualidades_screen.dart';
+import 'manualidad_detalle_screen.dart';
+import 'nuevo_pedido_manualidad_screen.dart';
 
 class ManualidadesScreen extends StatefulWidget {
   const ManualidadesScreen({super.key});
@@ -12,22 +17,66 @@ class ManualidadesScreen extends StatefulWidget {
 }
 
 class _ManualidadesScreenState extends State<ManualidadesScreen> {
+  late final FiltroLista<Manualidad> _filtro = FiltroLista(_calcularFiltradas);
+
+  /// SPEC 17: el buscador no depende de nada que cambie, así que se construye
+  /// una vez y escribir en él no lo reconstruye.
+  Widget? _buscador;
+
   String _busqueda = '';
   EstadoManualidad? _filtroEstado;
   DateTimeRange? _rango;
 
-  List<Manualidad> get _filtradas {
+  List<Manualidad> _calcularFiltradas() {
     return mockManualidades.where((m) {
       final coincideBusqueda =
           _busqueda.isEmpty ||
           m.cliente.toLowerCase().contains(_busqueda.toLowerCase());
-      final coincideEstado = _filtroEstado == null || m.estado == _filtroEstado;
+      final coincideEstado =
+          _filtroEstado == null || m.estadoEfectivo == _filtroEstado;
       final coincideRango =
           _rango == null ||
           (!m.fechaEntrega.isBefore(_rango!.start) &&
               !m.fechaEntrega.isAfter(_rango!.end));
-      return coincideBusqueda && coincideEstado && coincideRango;
+      // Los cerrados viven en el historial:listarlos aquí los duplicaría.
+      // Los chips de Entregado y Cancelado se quedan y devuelven vacío, igual
+      // que en el listado de pedidos.
+      return !m.esCerrado &&
+          coincideBusqueda &&
+          coincideEstado &&
+          coincideRango;
     }).toList();
+  }
+
+  Future<void> _abrirDetalle(Manualidad manualidad) async {
+    final id = manualidad.id;
+    final resultado = await Navigator.push<Manualidad>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ManualidadDetalleScreen(manualidad: manualidad),
+      ),
+    );
+    if (resultado == null) {
+      return;
+    }
+    if (!context.mounted) {
+      return;
+    }
+    final indice = mockManualidades.indexWhere((m) => m.id == id);
+    if (indice < 0) {
+      return;
+    }
+    setState(() => mockManualidades[indice] = resultado);
+    _filtro.invalidar();
+  }
+
+  Future<void> _abrirHistorial() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const HistorialManualidadesScreen(),
+      ),
+    );
   }
 
   Future<void> _seleccionarRango() async {
@@ -44,24 +93,31 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final registros = _filtradas;
+    _filtro.refiltrar();
+    final registros = _filtro.items;
     return Scaffold(
-      appBar: AppBar(title: const Text('Pedidos de Manualidades')),
+      appBar: AppBar(
+        title: const Text('Pedidos de Manualidades'),
+        actions: [
+          IconButton(
+            onPressed: _abrirHistorial,
+            icon: const Icon(Icons.history),
+            tooltip: 'Historial',
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: TextField(
+            child: _buscador ??= TextField(
               onChanged: (value) => setState(() => _busqueda = value),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Buscar por cliente',
                 prefixIcon: Icon(Icons.search),
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.all(Radius.circular(12)),
-                  borderSide: BorderSide.none,
-                ),
+                border: bordeBusqueda,
+                enabledBorder: bordeBusqueda,
+                focusedBorder: bordeBusquedaFoco,
               ),
             ),
           ),
@@ -114,29 +170,47 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
           Expanded(
             child: registros.isEmpty
                 ? const Center(child: Text('Sin resultados'))
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                    itemCount: registros.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 12),
-                    itemBuilder: (context, index) =>
-                        _ManualidadCard(manualidad: registros[index]),
-                  ),
+                : _filtro.pintar(_construirLista),
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {
+        heroTag: 'fab-manualidades',
+        onPressed: () async {
+          final manualidad = await Navigator.push<Manualidad>(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const NuevoPedidoManualidadScreen(),
+            ),
+          );
+          if (manualidad == null || !context.mounted) {
+            return;
+          }
+          setState(() => mockManualidades.add(manualidad));
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(
-              const SnackBar(content: Text('Agregar registro: próximamente')),
+              SnackBar(
+                content: Text('Pedido registrado para ${manualidad.cliente}'),
+              ),
             );
         },
-        backgroundColor: AppColors.secondary,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         tooltip: 'Agregar nuevo registro',
         child: const Icon(Icons.add),
+      ),
+    );
+  }
+
+  Widget _construirLista(List<Manualidad> items) {
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      itemCount: items.length,
+      separatorBuilder: (context, index) => const SizedBox(height: 12),
+      itemBuilder: (context, index) => _ManualidadCard(
+        manualidad: items[index],
+        onTap: _abrirDetalle,
       ),
     );
   }
@@ -150,17 +224,17 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
         label: Text(label),
         selected: selected,
         onSelected: (_) => setState(() => _filtroEstado = estado),
-        selectedColor: AppColors.secondary,
-        checkmarkColor: Colors.white,
+        labelStyle: labelChip(selected: selected),
       ),
     );
   }
 }
 
 class _ManualidadCard extends StatelessWidget {
-  const _ManualidadCard({required this.manualidad});
+  const _ManualidadCard({required this.manualidad, required this.onTap});
 
   final Manualidad manualidad;
+  final ValueChanged<Manualidad> onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -169,48 +243,52 @@ class _ManualidadCard extends StatelessWidget {
         '${fecha.day.toString().padLeft(2, '0')}/'
         '${fecha.month.toString().padLeft(2, '0')}/'
         '${fecha.year}';
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    manualidad.cliente,
-                    style: const TextStyle(
-                      color: AppColors.text,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
+    return InkWell(
+      onTap: () => onTap(manualidad),
+      borderRadius: BorderRadius.circular(12),
+      child: Card(
+        elevation: 0,
+        color: Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      manualidad.cliente,
+                      style: const TextStyle(
+                        color: AppColors.secondary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
                     ),
                   ),
-                ),
-                _EstadoBadge(estado: manualidad.estado),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              manualidad.producto,
-              style: const TextStyle(color: AppColors.text),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Entrega: $fechaText',
-              style: const TextStyle(color: AppColors.text),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Registrado por: ${manualidad.creadoPor}',
-              style: const TextStyle(
-                color: AppColors.primary,
-                fontWeight: FontWeight.w600,
+                  _EstadoBadge(estado: manualidad.estadoEfectivo),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 4),
+              Text(
+                manualidad.producto,
+                style: const TextStyle(color: AppColors.text),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Entrega: $fechaText',
+                style: const TextStyle(color: AppColors.text),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Registrado por: ${manualidad.creadoPor}',
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
