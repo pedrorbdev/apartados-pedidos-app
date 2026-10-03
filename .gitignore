@@ -52,3 +52,6 @@ app.*.map.json
 # Git worktrees (managed separately)
 .worktrees/
 
+# Salida de tool\generar_iconos.ps1 (el maestro branding\app_icon.png si se versiona)
+/branding/previsualizacion_iconos.png
+

@@ -1058,6 +1058,47 @@ void main() {
       expect(lista, hasLength(2));
       expect(lista.every((p) => p.fechaCierre != null), isFalse);
     });
+
+    test('un abono no puede fecharse antes de hoy', () {
+      expect(
+        validarAbonoFechaNoPasada(
+          DateTime(2021, 5, 4),
+          ahora: DateTime(2026, 11, 20, 18, 30),
+        ),
+        'La fecha del abono no puede ser anterior a hoy',
+      );
+      expect(
+        validarAbonoFechaNoPasada(
+          DateTime(2026, 11, 19),
+          ahora: DateTime(2026, 11, 20, 18, 30),
+        ),
+        'La fecha del abono no puede ser anterior a hoy',
+      );
+    });
+
+    test('un abono de hoy vale aunque la hora ya haya pasado', () {
+      // `showDatePicker` devuelve la fecha a medianoche, así que comparar contra
+      // el instante actual rechazaría el abono de hoy después de las 00:00.
+      final ahora = DateTime(2026, 11, 20, 18, 30);
+
+      expect(validarAbonoFechaNoPasada(DateTime(2026, 11, 20), ahora: ahora),
+          isNull);
+      expect(validarAbonoFechaNoPasada(DateTime(2026, 12, 1), ahora: ahora),
+          isNull);
+    });
+
+    test('sin `ahora` la regla usa el día de hoy', () {
+      final ahora = DateTime.now();
+      final hoy = DateTime(ahora.year, ahora.month, ahora.day);
+      final ayer = hoy.subtract(const Duration(days: 1));
+
+      expect(validarAbonoFechaNoPasada(ahora), isNull);
+      expect(validarAbonoFechaNoPasada(hoy), isNull);
+      expect(
+        validarAbonoFechaNoPasada(ayer),
+        'La fecha del abono no puede ser anterior a hoy',
+      );
+    });
   });
 
   group('teléfono', () {
@@ -2366,6 +2407,30 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Nuevo Abono'), findsOneWidget);
+    });
+
+    testWidgets('el selector del abono no ofrece días pasados', (tester) async {
+      await _abrirDetalle(tester, pedidoConSaldo);
+      await tester.ensureVisible(find.text('Agregar abono'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Agregar abono'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(campo('Fecha del abono'));
+      await tester.pumpAndSettle();
+
+      // Se lee el diálogo y no se toca un día: con la vista de 800x600 el
+      // calendario cabe en un mes, pero el aserto del piso no depende de cómo
+      // se repartan los meses en pantalla.
+      final ahora = DateTime.now();
+      final dialogo = tester.widget<DatePickerDialog>(
+        find.byType(DatePickerDialog),
+      );
+      expect(
+        dialogo.firstDate,
+        DateTime(ahora.year, ahora.month, ahora.day),
+      );
+      expect(dialogo.lastDate, DateTime(2030));
     });
 
     testWidgets('un pedido con el saldo cubierto no ofrece agregar abono', (
