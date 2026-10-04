@@ -6148,15 +6148,15 @@ void main() {
       final items = barra(tester).items;
 
       expect(items.map((i) => i.label), [
+        'Inicio',
         'Productos',
         'Apartados',
-        'Inicio',
         'Manualidades',
       ]);
       expect(items.map((i) => (i.icon as Icon).icon), [
+        Icons.home,
         Icons.shopping_bag,
         Icons.shopping_cart_checkout,
-        Icons.home,
         Icons.checkroom,
       ]);
       expect(barra(tester).type, BottomNavigationBarType.fixed);
@@ -6185,7 +6185,7 @@ void main() {
     ) async {
       await abrirShell(tester);
 
-      expect(barra(tester).currentIndex, 2);
+      expect(barra(tester).currentIndex, 0);
       expect(
         find.widgetWithText(AppBar, 'Pedidos y Apartados'),
         findsOneWidget,
@@ -6203,7 +6203,7 @@ void main() {
       await tester.tap(tab('Apartados'));
       await tester.pumpAndSettle();
 
-      expect(barra(tester).currentIndex, 1);
+      expect(barra(tester).currentIndex, 2);
       expect(find.widgetWithText(AppBar, 'Apartados'), findsOneWidget);
       expect(find.byType(BottomNavigationBar), findsOneWidget);
 
@@ -6314,7 +6314,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
 
-      expect(barra(tester).currentIndex, 2);
+      expect(barra(tester).currentIndex, 0);
       expect(
         find.widgetWithText(AppBar, 'Pedidos y Apartados'),
         findsOneWidget,
@@ -6323,7 +6323,7 @@ void main() {
       // Ya en Inicio el shell no retiene el pop: la ruta raíz hace bubble y es
       // el sistema el que cierra la app, igual que antes de la barra.
       expect(await tester.binding.handlePopRoute(), isFalse);
-      expect(barra(tester).currentIndex, 2);
+      expect(barra(tester).currentIndex, 0);
       expect(
         find.widgetWithText(AppBar, 'Pedidos y Apartados'),
         findsOneWidget,

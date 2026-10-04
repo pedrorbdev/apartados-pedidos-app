@@ -15,7 +15,7 @@ class _Pestana {
 }
 
 /// El orden de la barra es el de la spec, no el de las tarjetas del Home:
-/// Inicio va en el tercer lugar.
+/// Inicio abre la barra por la izquierda.
 ///
 /// `BottomNavigationBar` y no `NavigationBar`: el clásico sigue midiendo 56px
 /// y no dibuja la píldora de indicador de Material 3, así que da la barra plana
@@ -23,9 +23,9 @@ class _Pestana {
 /// etiqueta del destino activo va en negrita porque del color solo no se puede
 /// saber en cuál se está.
 const _pestanas = <_Pestana>[
+  _Pestana(Destino.inicio, 'Inicio', Icons.home),
   _Pestana(Destino.productos, 'Productos', Icons.shopping_bag),
   _Pestana(Destino.apartados, 'Apartados', Icons.shopping_cart_checkout),
-  _Pestana(Destino.inicio, 'Inicio', Icons.home),
   _Pestana(Destino.manualidades, 'Manualidades', Icons.checkroom),
 ];
 
