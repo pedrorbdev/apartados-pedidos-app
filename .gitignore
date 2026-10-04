@@ -49,6 +49,10 @@ app.*.map.json
 
 .agents/*
 
+# Secretos (variables de entorno de Supabase)
+.env
+.env.*
+
 # Git worktrees (managed separately)
 .worktrees/
 
