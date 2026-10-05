@@ -66,7 +66,7 @@
 | `pedido_id` | `uuid` | NO | — | FK a `pedidos_productos.id`. |
 | `fecha` | `timestamptz` | NO | — | |
 | `monto` | `numeric(10,2)` | NO | — | |
-| `created_at` | `timestamptz` | NO | `now()` | Auditoría (para desempate de orden). |
+| `created_at` | `timestamptz` | NO | `clock_timestamp()` | Auditoría (para desempate de orden). **`now()` no sirve**: es el inicio de la transacción, así que todos los abonos de un mismo `INSERT` múltiple salían con el mismo sello y el desempate no ordenaba. |
 
 **Constraints:**
 - `PRIMARY KEY (id)`
@@ -217,7 +217,10 @@ CREATE TABLE IF NOT EXISTS abonos_pedidos (
   pedido_id uuid NOT NULL,
   fecha timestamptz NOT NULL,
   monto numeric(10,2) NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
+  -- clock_timestamp() y no now(): now() es el inicio de la transacción, así que
+  -- los abonos de un mismo INSERT múltiple compartían sello y el desempate por
+  -- created_at del orden (fecha ASC, created_at ASC) no ordenaba nada.
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   CONSTRAINT abonos_pedidos_pedido_id_fkey
     FOREIGN KEY (pedido_id) REFERENCES pedidos_productos(id) ON DELETE CASCADE,
   CONSTRAINT abonos_pedidos_monto_pos_check
@@ -342,6 +345,9 @@ Se aprovecharán herramientas ya conectadas:
 - [ ] Lógica derivada (`estadoEfectivo`, `estaPagado`, `saldo`, `topeAbono`, `esCerrado`, `esPendienteVencido`, `totalAbonado`, `totalPagado`) produce resultados idénticos a mocks (reglas inmutables).
 - [ ] Módulo Pedidos de Productos lee/escribe desde Supabase. Acceso directo a `mockPedidosProductos` ha sido sustituido por repositorio en ese módulo.
 - [ ] Otros módulos (Manualidades, Apartados) **no** resultan afectados por este cambio.
+- [ ] Sin credenciales la app no arranca: `main()` lanza en vez de caer al mock. `tool\run.ps1` y `tool\build_apk.ps1` leen `.env` y exigen las dos.
+- [ ] Una escritura en vuelo muestra el velo y bloquea toques (incluido el FAB, que el Scaffold pinta encima del `body`); una fallida avisa por snackbar y no dice "Pedido registrado".
+- [ ] Una lectura fallida muestra el panel con Reintentar y deja de girar el indicador.
 - [ ] `dart analyze` (lib + test) no reporta errores.
 - [ ] `flutter test` mantiene el mismo estado de baseline (sin regresiones introducidas por el cambio de capa de datos).
 
@@ -355,6 +361,9 @@ Se aprovecharán herramientas ya conectadas:
 - **RLS ON + políticas permisivas (piloto).** Seguridad por diseño, sin bloquear desarrollo. Endurecimiento post-Auth.
 - **Reemplazo directo (sin flag).** Cambio aislado al módulo piloto para simplificar.
 - **Estrategia delete+insert para abonos en updates.** Simple, segura y coherente con modelo inmutable.
+- **Sin credenciales no hay app.** `main()` tira si falta `SUPABASE_URL` o `SUPABASE_PUBLISHABLE_KEY`; el mock queda solo como default de los widgets (lo que usan las pruebas), nunca como plan B de producción. La razón es que un fallback silencioso es indistinguible de "guardó bien": se pierde el trabajo escrito a mano y no hay forma de saberlo.
+- **`clock_timestamp()` en `abonos_pedidos.created_at`.** Corrección sobre el DDL inicial (`now()`), que rompe el desempate del orden de abonos tal como está documentado arriba.
+- **Toda ida a la red se ve o se reporta.** Escrituras: velo con `CircularProgressIndicator` + `AbsorbPointer` mientras vuela, y snackbar en `AppColors.alert` si falla, sin anunciar un alta que no se guardó. Lecturas: la pantalla no gira para siempre, muestra un panel con **Reintentar** y tira la lista vieja (tras una escritura fallida lo que se ve ya no es lo que hay en la base).
 
 ## 9. Riesgos y mitigaciones
 
@@ -373,3 +382,7 @@ Se aprovecharán herramientas ya conectadas:
 - Preservar `fechaCierre` tal cual (audit field). No derivarlo.
 - `usuario_creador` se mantiene `text` por ahora. Queda preparado para migrar a FK `auth.users(id)` en SPEC posterior de Auth.
 - No se modifica `historial.dart` ni lógica de depuración en esta fase; el cambio es estrictamente de capa de datos del módulo 1.
+- Las credenciales viajan como `--dart-define` (constantes de compilación, no hay runtime): `tool\leer_env.ps1` es el lector de `.env` compartido y `tool\run.ps1` la forma soportada de levantar la app. `flutter run` a secas no levanta nada.
+- El historial lee por su cuenta y por eso también necesita su propio estado de error, pero no lleva velo: `_pedidos == null` ya cubre la lectura entera, purga incluida.
+- El `select` del alta y el de la edición corren **antes** de escribir los abonos, así que la fila que vuelve trae los abonos viejos (o ninguno en un alta). Los hijos se toman siempre del modelo del formulario: si se tomaran de la fila, en una edición la base se quedaría con los abonos viejos mientras la pantalla muestra los nuevos, sin ningún errorVisible. `test/repositorio_supabase_test.dart` fija esa secuencia con un `http.Client` falso inyectado en el `SupabaseClient` (`SupabaseClient(url, llave, httpClient: …)`), así que se verifica lo que se **pide** a la base sin tocar la red.
+- Cómo probar contra la base real desde una prueba (no es parte de la suite, se hace a mano y se borra): `flutter test` con `--dart-define` de las credenciales, y `HttpOverrides.global = null` al inicio del test, porque el binding de `flutter_test` sustituye http por un cliente que siempre responde 400. `Supabase.initialize` igual avisa de un `MissingPluginException` de `shared_preferences` (el almacenamiento del PKCE) que no molesta: el `http` ya funciona. Ese camino más el alta desde la UI sobre el emulador es lo que confirmó que lo que se escribe llega a la tabla.

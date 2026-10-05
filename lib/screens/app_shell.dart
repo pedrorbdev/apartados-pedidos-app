@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/pedidos_productos_repository.dart';
 import '../theme/app_colors.dart';
 import 'apartados_screen.dart';
 import 'home_screen.dart';
@@ -35,7 +36,15 @@ const _pestanas = <_Pestana>[
 /// `Scaffold`, y los flujos que se empujan encima (alta, detalle, historial,
 /// abono) tapan la barra, que es lo que corresponde a una pantalla completa.
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  const AppShell({
+    super.key,
+    this.pedidosProductos = const PedidosProductosMockRepository(),
+  });
+
+  /// SPEC 18: solo el módulo de Pedidos de Productos migra a Supabase en esta
+  /// fase; los otros tres siguen sobre sus listas en memoria. El default es la
+  /// fuente en memoria para que el shell se pueda construir suelto.
+  final PedidosProductosRepository pedidosProductos;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -58,7 +67,9 @@ class _AppShellState extends State<AppShell> {
   /// El `switch` es la mitad de la tabla de navegación: si se agrega un
   /// destino a [_pestanas] y se olvida este caso, no compila.
   Widget _cuerpo(Destino destino) => switch (destino) {
-    Destino.productos => const PedidosProductosScreen(),
+    Destino.productos => PedidosProductosScreen(
+      repositorio: widget.pedidosProductos,
+    ),
     Destino.apartados => const ApartadosScreen(),
     Destino.inicio => HomeScreen(onIrAModulo: _irA),
     Destino.manualidades => const ManualidadesScreen(),

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../data/mock_pedidos_productos.dart';
 import '../data/usuario_demo.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
@@ -153,8 +152,11 @@ class _NuevoPedidoProductoScreenState extends State<NuevoPedidoProductoScreen>
       return;
     }
     final nota = _notaController.text.trim();
+    // SPEC 18: el `id` va vacío a propósito. Este modelo es un borrador; el
+    // id lo pone la fuente al guardarlo —`gen_random_uuid()` en Supabase— y la
+    // lista usa el que ella devuelve, no éste.
     final pedido = PedidoProducto(
-      id: 'p${(mockPedidosProductos.length + 1).toString().padLeft(3, '0')}',
+      id: '',
       cliente: _clienteController.text.trim(),
       telefono: _telefonoController.text.trim(),
       producto: _productoController.text.trim(),

@@ -1,17 +1,51 @@
 import 'package:flutter/material.dart';
 
+import 'data/pedidos_productos_repository.dart';
+import 'data/pedidos_productos_supabase_repository.dart';
+import 'data/supabase_client.dart';
 import 'screens/app_shell.dart';
 import 'theme/app_theme.dart';
 
-void main() {
-  runApp(const MainApp());
+/// SPEC 18. Las credenciales llegan por `--dart-define` y son obligatorias: sin
+/// ellas `main()` tira antes de `runApp`, porque la alternativa —caer a la
+/// fuente en memoria— es indistinguible de un alta real para quien usa el
+/// teléfono. `tool\run.ps1` las lee de `.env` y se encarga.
+///
+/// ```
+/// flutter run \
+///   --dart-define=SUPABASE_URL=https://<ref>.supabase.co \
+///   --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+/// ```
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (!supabaseConfigurado) {
+    throw StateError(
+      'La build no trae las credenciales de Supabase. Levantala con '
+      r'tool\run.ps1, o con flutter run y los dos --dart-define '
+      '(SUPABASE_URL y SUPABASE_PUBLISHABLE_KEY).',
+    );
+  }
+  await inicializarSupabase();
+  runApp(MainApp(repositorio: _repositorioInicial()));
 }
 
+PedidosProductosRepository _repositorioInicial() =>
+    PedidosProductosSupabaseRepository(cliente: clienteSupabase!);
+
 class MainApp extends StatelessWidget {
-  const MainApp({super.key});
+  const MainApp({super.key, this.repositorio});
+
+  /// Solo lo usa el módulo de Pedidos de Productos; los otros tres no tienen
+  /// fuente que inyectar todavía.
+  final PedidosProductosRepository? repositorio;
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(theme: buildAppTheme(), home: const AppShell());
+    return MaterialApp(
+      theme: buildAppTheme(),
+      home: AppShell(
+        pedidosProductos: repositorio ?? const PedidosProductosMockRepository(),
+      ),
+    );
   }
 }

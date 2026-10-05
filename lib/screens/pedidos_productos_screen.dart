@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../data/mock_pedidos_productos.dart';
+import '../data/pedidos_productos_repository.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/estado_supabase.dart';
 import '../widgets/filtro_lista.dart';
 import '../widgets/validacion_pedido.dart';
 import 'historial_pedidos_screen.dart';
@@ -11,14 +12,96 @@ import 'nuevo_pedido_producto_screen.dart';
 import 'pedido_producto_detalle_screen.dart';
 
 class PedidosProductosScreen extends StatefulWidget {
-  const PedidosProductosScreen({super.key});
+  const PedidosProductosScreen({
+    super.key,
+    this.repositorio = const PedidosProductosMockRepository(),
+  });
+
+  /// SPEC 18: la lista no sabe de dónde vienen los pedidos. El default es la
+  /// fuente en memoria para que una pantalla abierta sin `main()` —las
+  /// pruebas— siga teniendo datos.
+  final PedidosProductosRepository repositorio;
 
   @override
   State<PedidosProductosScreen> createState() => _PedidosProductosScreenState();
 }
 
 class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
-  late final FiltroLista<PedidoProducto> _filtro = FiltroLista(_calcularFiltrados);
+  late final FiltroLista<PedidoProducto> _filtro = FiltroLista(
+    _calcularFiltrados,
+  );
+
+  /// Los pedidos ya cargados, o `null` mientras la fuente responde. La lista no
+  /// se pinta hasta entonces: con Supabase el primer frame no tiene nada.
+  List<PedidoProducto>? _pedidos;
+
+  /// SPEC 18. Por qué no se pudieron leer, o `null`. Sin esto `_pedidos == null`
+  /// no distingue "todavía no respondió" de "no va a responder", y la pantalla
+  /// queda girando el indicador para siempre.
+  Object? _error;
+
+  /// SPEC 18. Hay una escritura en vuelo y el velo está puesto. Deliberadamente
+  /// aparte de `_pedidos == null`: uno es el primer read —la pantalla entera se
+  /// reemplaza por el indicador— y este es un alta o una edición que ya se está
+  /// viendo y solo tiene que dejar de aceptar toques.
+  bool _guardando = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargar();
+  }
+
+  /// Recarga desde la fuente. Cada alta o edición vuelve a pasar por aquí, en
+  /// vez de parchear la lista en memoria, porque en red lo que vale es lo que
+  /// quedó guardado —con su uuid y con los abonos que le armó la base— y no lo
+  /// que el formulario dejó en la pantalla.
+  ///
+  /// No propaga el error: lo deja en [_error] para que la pantalla muestre el
+  /// panel de reintento. También tira la lista vieja cuando falla, porque
+  /// después de una escritura que no llegó a la base lo que se ve en pantalla
+  /// ya no es lo que hay en Supabase.
+  Future<void> _cargar() async {
+    try {
+      final pedidos = await widget.repositorio.listar();
+      if (!mounted) return;
+      setState(() {
+        _pedidos = pedidos;
+        _error = null;
+      });
+    } on Exception catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _pedidos = null;
+        _error = e;
+      });
+    }
+  }
+
+  /// Escribe en la base con el velo puesto y después recarga, pase lo que pase.
+  ///
+  /// Recarga aunque la escritura haya fallado: si el alta entró y la lectura
+  /// no, el panel de reintento lo dice; si el alta no entró, la lista queda como
+  /// estaba. Devuelve el registro **guardado** —con el id que le puso la base— o
+  /// `null` si falló, para que quien llama no anuncie un alta que no existe.
+  Future<PedidoProducto?> _escribir(
+    Future<PedidoProducto> Function() enviar,
+  ) async {
+    setState(() => _guardando = true);
+    PedidoProducto? guardado;
+    Object? falla;
+    try {
+      guardado = await enviar();
+    } on Exception catch (e) {
+      falla = e;
+    }
+    await _cargar();
+    if (!mounted) return null;
+    setState(() => _guardando = false);
+    if (guardado != null) return guardado;
+    _mostrarAviso('No se pudo guardar: $falla');
+    return null;
+  }
 
   /// SPEC 17: el buscador no depende de nada que cambie, así que se construye
   /// una vez y se devuelve siempre la misma instancia. `updateChild` ve el mismo
@@ -49,7 +132,7 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
 
   List<PedidoProducto> _calcularFiltrados() {
     final q = _query.trim().toLowerCase();
-    return mockPedidosProductos.where((p) {
+    return (_pedidos ?? const <PedidoProducto>[]).where((p) {
       final coincideBusqueda =
           q.isEmpty ||
           p.cliente.toLowerCase().contains(q) ||
@@ -59,10 +142,7 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
       final coincideRango =
           _rango == null ||
           (!fecha.isBefore(_rango!.start) && !fecha.isAfter(_rango!.end));
-      return !p.esCerrado &&
-          coincideBusqueda &&
-          coincideEstado &&
-          coincideRango;
+      return coincideBusqueda && coincideEstado && coincideRango;
     }).toList();
   }
 
@@ -79,7 +159,6 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
   }
 
   Future<void> _abrirDetalle(PedidoProducto pedido) async {
-    final id = pedido.id;
     final resultado = await Navigator.push<PedidoProducto>(
       context,
       MaterialPageRoute(
@@ -92,11 +171,34 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
     if (!context.mounted) {
       return;
     }
-    final indice = mockPedidosProductos.indexWhere((p) => p.id == id);
-    if (indice < 0) {
+    await _escribir(() => widget.repositorio.actualizar(resultado));
+  }
+
+  Future<void> _abrirNuevo() async {
+    final pedido = await Navigator.push<PedidoProducto>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const NuevoPedidoProductoScreen(),
+      ),
+    );
+    if (pedido == null || !mounted) {
       return;
     }
-    setState(() => mockPedidosProductos[indice] = resultado);
+    if (pedido.saldoNegativo) {
+      _mostrarAviso(
+        'El pedido se guardó con más dinero pagado que su costo, '
+        'revísalo en el detalle',
+      );
+    }
+    final guardado = await _escribir(() => widget.repositorio.crear(pedido));
+    if (guardado == null || !mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text('Pedido registrado para ${guardado.cliente}')),
+      );
   }
 
   Future<void> _seleccionarRango() async {
@@ -129,7 +231,8 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (context) => const HistorialPedidosScreen(),
+                builder: (context) =>
+                    HistorialPedidosScreen(repositorio: widget.repositorio),
               ),
             ),
             tooltip: 'Historial',
@@ -137,63 +240,48 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
           ),
         ],
       ),
-      body: Column(
+      body: Stack(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: _buscador ??= TextField(
-              onChanged: (value) => setState(() => _query = value),
-              decoration: InputDecoration(
-                hintText: 'Buscar por cliente o producto',
-                prefixIcon: const Icon(Icons.search),
-                border: bordeBusqueda,
-                enabledBorder: bordeBusqueda,
-                focusedBorder: bordeBusquedaFoco,
+          Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: _buscador ??= TextField(
+                  onChanged: (value) => setState(() => _query = value),
+                  decoration: InputDecoration(
+                    hintText: 'Buscar por cliente o producto',
+                    prefixIcon: const Icon(Icons.search),
+                    border: bordeBusqueda,
+                    enabledBorder: bordeBusqueda,
+                    focusedBorder: bordeBusquedaFoco,
+                  ),
+                ),
               ),
-            ),
+              _chips ??= _construirChips(),
+              if (_rango != null) _rangoVisible ??= _construirRangoVisible(),
+              Expanded(
+                child: _error != null
+                    ? LecturaFallida(onReintentar: _cargar, detalle: '$_error')
+                    : _pedidos == null
+                    ? const Center(child: CircularProgressIndicator())
+                    : registros.isEmpty
+                    ? _ListaVacia(
+                        hayFiltros: _hayFiltros,
+                        onQuitarFiltros: _quitarFiltros,
+                      )
+                    : _filtro.pintar(_construirLista),
+              ),
+            ],
           ),
-          _chips ??= _construirChips(),
-          if (_rango != null) _rangoVisible ??= _construirRangoVisible(),
-          Expanded(
-            child: registros.isEmpty
-                ? _ListaVacia(
-                    hayFiltros: _hayFiltros,
-                    onQuitarFiltros: _quitarFiltros,
-                  )
-                : _filtro.pintar(_construirLista),
-          ),
+          if (_guardando) const IndicadorGuardado(),
         ],
       ),
       floatingActionButton: FloatingActionButton(
         heroTag: 'fab-productos',
-        onPressed: () async {
-          final pedido = await Navigator.push<PedidoProducto>(
-            context,
-            MaterialPageRoute(
-              builder: (context) => const NuevoPedidoProductoScreen(),
-            ),
-          );
-          if (pedido == null) {
-            return;
-          }
-          if (!context.mounted) {
-            return;
-          }
-          if (pedido.saldoNegativo) {
-            _mostrarAviso(
-              'El pedido se guardó con más dinero pagado que su costo, '
-              'revísalo en el detalle',
-            );
-          }
-          setState(() => mockPedidosProductos.add(pedido));
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: Text('Pedido registrado para ${pedido.cliente}'),
-              ),
-            );
-        },
+        // El velo vive en `body` y el FAB lo pinta el Scaffold **encima**, así
+        // que el `AbsorbPointer` no lo frena: sin esto, guardar y tocar + al
+        // mismo tiempo abriría un alta encima de la que ya está volando.
+        onPressed: _guardando ? null : _abrirNuevo,
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         tooltip: 'Agregar nuevo registro',
