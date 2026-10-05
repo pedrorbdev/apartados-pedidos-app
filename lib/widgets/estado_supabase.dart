@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 
-/// Velo de "guardando en Supabase": lo que la pantalla pone mientras una
+/// Velo de "guardando": lo que la pantalla pone mientras una
 /// escritura va a la red. Junto con [LecturaFallida] son las dos caras de lo
 /// mismo —el módulo 1 ya no tiene fuente en memoria, así que cada ida a la base
 /// puede tardar o fallar y la pantalla tiene que decirlo en vez de quedarse en
@@ -18,7 +18,7 @@ import '../theme/app_colors.dart';
 /// el error se reporta aparte, con [LecturaFallida] para la lectura y un
 /// `SnackBar` para la escritura.
 class IndicadorGuardado extends StatelessWidget {
-  const IndicadorGuardado({super.key, this.mensaje = 'Guardando en Supabase…'});
+  const IndicadorGuardado({super.key, this.mensaje = 'Guardando…'});
 
   final String mensaje;
 
@@ -70,7 +70,7 @@ class LecturaFallida extends StatelessWidget {
             const Icon(Icons.cloud_off, size: 48, color: AppColors.alert),
             const SizedBox(height: 12),
             const Text(
-              'No se pudieron leer los pedidos de Supabase',
+              'No se pudieron leer los pedidos',
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: AppColors.text,

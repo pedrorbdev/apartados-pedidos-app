@@ -99,7 +99,10 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
     if (!mounted) return null;
     setState(() => _guardando = false);
     if (guardado != null) return guardado;
-    _mostrarAviso('No se pudo guardar: $falla');
+    debugPrint('No se pudo guardar el pedido: $falla');
+    _mostrarAviso(
+      'No se pudo guardar. Revisá la conexión a internet e intentá de nuevo.',
+    );
     return null;
   }
 

@@ -20,7 +20,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (!supabaseConfigurado) {
     throw StateError(
-      'La build no trae las credenciales de Supabase. Levantala con '
+      'La build no trae las credenciales de la base de datos. Levantala con '
       r'tool\run.ps1, o con flutter run y los dos --dart-define '
       '(SUPABASE_URL y SUPABASE_PUBLISHABLE_KEY).',
     );

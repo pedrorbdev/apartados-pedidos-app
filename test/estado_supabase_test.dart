@@ -66,10 +66,7 @@ void main() {
       esperaLectura.complete();
       await tester.pumpAndSettle();
 
-      expect(
-        find.text('No se pudieron leer los pedidos de Supabase'),
-        findsOneWidget,
-      );
+      expect(find.text('No se pudieron leer los pedidos'), findsOneWidget);
       expect(find.text('Reintentar'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
 
@@ -95,10 +92,7 @@ void main() {
       await tester.tap(find.byTooltip('Historial'));
       await tester.pumpAndSettle();
 
-      expect(
-        find.text('No se pudieron leer los pedidos de Supabase'),
-        findsOneWidget,
-      );
+      expect(find.text('No se pudieron leer los pedidos'), findsOneWidget);
       expect(find.text('Reintentar'), findsOneWidget);
     });
 
@@ -123,7 +117,7 @@ void main() {
       await avanzarHastaQueSeVayaElFormulario(tester);
 
       expect(find.byType(IndicadorGuardado), findsOneWidget);
-      expect(find.text('Guardando en Supabase…'), findsOneWidget);
+      expect(find.text('Guardando…'), findsOneWidget);
 
       // El velo y el FAB deshabilitado: tocar + no abre otro alta encima. El
       // Scaffold pinta el FAB encima del `body`, así que el velo por sí solo no
