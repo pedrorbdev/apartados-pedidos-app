@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../data/mock_apartados.dart';
+import '../data/apartados_repository.dart';
 import '../models/apartado.dart';
 import '../models/historial.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/estado_supabase.dart';
 import '../widgets/filtro_lista.dart';
 import '../widgets/validacion_pedido.dart';
 import 'apartado_historial_detalle_screen.dart';
@@ -18,7 +19,16 @@ import 'apartado_historial_detalle_screen.dart';
 /// `liquidado`, así que un chip sería un filtro de un solo valor y el estado ya
 /// se lee en el chip de cada card.
 class HistorialApartadosScreen extends StatefulWidget {
-  const HistorialApartadosScreen({super.key});
+  const HistorialApartadosScreen({
+    super.key,
+    this.repositorio = const ApartadosMockRepository(),
+  });
+
+  /// SPEC 19: la misma fuente que la lista principal. No hay filtro posible en
+  /// la base —`esCerrado` sale de `saldo`, y `saldo` sale de sumar las dos tablas
+  /// hijas—, así que el historial pide todos los apartados y filtra ella misma,
+  /// porque también necesita el sello `fechaCierre` para purgar.
+  final ApartadosRepository repositorio;
 
   @override
   State<HistorialApartadosScreen> createState() =>
@@ -27,6 +37,14 @@ class HistorialApartadosScreen extends StatefulWidget {
 
 class _HistorialApartadosScreenState extends State<HistorialApartadosScreen> {
   late final FiltroLista<Apartado> _filtro = FiltroLista(_calcularFiltrados);
+
+  /// Cargados, o `null` mientras la fuente responde. La purga va dentro de
+  /// [_cargar], así que el primer frame nunca muestra lo que ya tenía que caducar.
+  List<Apartado>? _apartados;
+
+  /// SPEC 19. Por qué no se pudo leer, o `null`. Sin esto la pantalla queda
+  /// girando el indicador para siempre cuando la base no contesta.
+  Object? _error;
 
   /// SPEC 17: el buscador no depende de nada que cambie, así que se construye
   /// una vez y escribir en él no lo reconstruye.
@@ -48,7 +66,7 @@ class _HistorialApartadosScreenState extends State<HistorialApartadosScreen> {
 
   List<Apartado> _calcularFiltrados() {
     final q = _query.trim().toLowerCase();
-    final registros = mockApartados.where((apartado) {
+    final registros = (_apartados ?? const <Apartado>[]).where((apartado) {
       final coincideBusqueda =
           q.isEmpty ||
           apartado.cliente.toLowerCase().contains(q) ||
@@ -111,7 +129,47 @@ class _HistorialApartadosScreenState extends State<HistorialApartadosScreen> {
   @override
   void initState() {
     super.initState();
-    depurarHistorial(mockApartados, (a) => a.fechaCierre);
+    _cargar();
+  }
+
+  /// Purgar y leer van en la misma pasada: se piden todos los apartados, se
+  /// reparten con [vencidoEnHistorial] —la misma regla de los otros dos
+  /// historiales, y el mismo [historial.dart] sin tocar— y los que caducaron se
+  /// borran uno por uno. Borrar y después leer sería una segunda ida a la base
+  /// por lo mismo.
+  ///
+  /// La purga es la única escritura del módulo y no necesita velo propio: el
+  /// indicador de [_apartados] la cubre entera, desde que se abre la pantalla
+  /// hasta que la lista está. Lo que sí hace falta es no tragarse el error —si
+  /// el read o algún `eliminar` falla, la pantalla ofrece reintentar en vez de
+  /// quedarse girando—.
+  Future<void> _cargar() async {
+    try {
+      final ahora = DateTime.now();
+      final vencidos = <Apartado>[];
+      final restantes = <Apartado>[];
+      for (final apartado in await widget.repositorio.listar()) {
+        if (vencidoEnHistorial(apartado.fechaCierre, ahora)) {
+          vencidos.add(apartado);
+        } else {
+          restantes.add(apartado);
+        }
+      }
+      for (final vencido in vencidos) {
+        await widget.repositorio.eliminar(vencido.id);
+      }
+      if (!mounted) return;
+      setState(() {
+        _apartados = restantes;
+        _error = null;
+      });
+    } on Exception catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _apartados = null;
+        _error = e;
+      });
+    }
   }
 
   @override
@@ -138,7 +196,15 @@ class _HistorialApartadosScreenState extends State<HistorialApartadosScreen> {
           _rangoBoton = _rangoBoton ?? _construirBotonRango(),
           if (_rango != null) _rangoVisible = _rangoVisible ?? _construirRangoVisible(),
           Expanded(
-            child: registros.isEmpty
+            child: _error != null
+                ? LecturaFallida(
+                    onReintentar: _cargar,
+                    detalle: '$_error',
+                    que: 'los apartados',
+                  )
+                : _apartados == null
+                ? const Center(child: CircularProgressIndicator())
+                : registros.isEmpty
                 ? _ListaVacia(
                     hayFiltros: _hayFiltros,
                     onQuitarFiltros: _quitarFiltros,

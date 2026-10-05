@@ -51,13 +51,24 @@ class IndicadorGuardado extends StatelessWidget {
 ///
 /// El reintento no reescribe nada: vuelve a pedir la lista.
 class LecturaFallida extends StatelessWidget {
-  const LecturaFallida({super.key, required this.onReintentar, this.detalle});
+  const LecturaFallida({
+    super.key,
+    required this.onReintentar,
+    this.detalle,
+    this.que = 'los pedidos',
+  });
 
   final VoidCallback onReintentar;
 
   /// La excepción, para que quien depura sepa qué pasó. No se muestra cruda en
   /// el mensaje principal: es larga y no le dice nada a quien usa la app.
   final String? detalle;
+
+  /// Qué se intentó leer, ya con artículo: `'los apartados'`. Va en el mensaje
+  /// porque el mismo panel lo usan módulos distintos y "no se pudo leer" sin
+  /// decir de qué no dice nada. El default es el módulo 1, para que su pantalla
+  /// y sus pruebas digan exactamente lo mismo sin pasar el parámetro.
+  final String que;
 
   @override
   Widget build(BuildContext context) {
@@ -69,10 +80,10 @@ class LecturaFallida extends StatelessWidget {
           children: [
             const Icon(Icons.cloud_off, size: 48, color: AppColors.alert),
             const SizedBox(height: 12),
-            const Text(
-              'No se pudieron leer los pedidos',
+            Text(
+              'No se pudieron leer $que',
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: const TextStyle(
                 color: AppColors.text,
                 fontWeight: FontWeight.bold,
                 fontSize: 16,

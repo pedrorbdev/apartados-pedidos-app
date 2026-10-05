@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'data/apartados_repository.dart';
+import 'data/apartados_supabase_repository.dart';
 import 'data/pedidos_productos_repository.dart';
 import 'data/pedidos_productos_supabase_repository.dart';
 import 'data/supabase_client.dart';
@@ -26,18 +28,24 @@ Future<void> main() async {
     );
   }
   await inicializarSupabase();
-  runApp(MainApp(repositorio: _repositorioInicial()));
+  runApp(
+    MainApp(
+      repositorio: _repositorioInicial(),
+      apartados: ApartadosSupabaseRepository(cliente: clienteSupabase!),
+    ),
+  );
 }
 
 PedidosProductosRepository _repositorioInicial() =>
     PedidosProductosSupabaseRepository(cliente: clienteSupabase!);
 
 class MainApp extends StatelessWidget {
-  const MainApp({super.key, this.repositorio});
+  const MainApp({super.key, this.repositorio, this.apartados});
 
-  /// Solo lo usa el módulo de Pedidos de Productos; los otros tres no tienen
-  /// fuente que inyectar todavía.
+  /// Solo lo usan los módulos de Pedidos de Productos (SPEC 18) y de Apartados
+  /// (SPEC 19); los otros dos no tienen fuente que inyectar todavía.
   final PedidosProductosRepository? repositorio;
+  final ApartadosRepository? apartados;
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +53,7 @@ class MainApp extends StatelessWidget {
       theme: buildAppTheme(),
       home: AppShell(
         pedidosProductos: repositorio ?? const PedidosProductosMockRepository(),
+        apartados: apartados ?? const ApartadosMockRepository(),
       ),
     );
   }

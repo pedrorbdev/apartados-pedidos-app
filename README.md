@@ -13,7 +13,7 @@ Estado de implementación a hoy:
 |---|---|
 | Pedidos de Productos | Supabase: lee y escribe de verdad |
 | Pedidos de Manualidades | Listas en memoria, es la fase siguiente |
-| Apartados | Listas en memoria, es la fase siguiente |
+| Apartados | Supabase: lee y escribe de verdad |
 
 De las directrices de backend de más abajo falta: autenticación con `auth.uid()` en la auditoría, `pg_cron` y la carga de imágenes a Storage. El historial y los estados derivados ya funcionan en los tres módulos.
 

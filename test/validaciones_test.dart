@@ -1929,9 +1929,7 @@ void main() {
       );
     });
 
-    testWidgets('guarda el abono inicial, el total y el id siguiente', (
-      tester,
-    ) async {
+    testWidgets('guarda el abono inicial y el total', (tester) async {
       final resultado = await _crearApartado(tester, (tester) async {
         await tester.enterText(campo('Cliente'), 'Ana');
         await tester.enterText(campo('Teléfono'), '5512345678');
@@ -1946,7 +1944,6 @@ void main() {
         await tester.pumpAndSettle();
       });
 
-      expect(resultado?.id, 'A-013');
       expect(resultado?.cliente, 'Ana');
       expect(resultado?.telefono, '5512345678');
       expect(resultado?.creadoPor, usuarioDemo);

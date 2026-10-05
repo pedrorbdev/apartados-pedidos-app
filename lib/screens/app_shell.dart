@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/apartados_repository.dart';
 import '../data/pedidos_productos_repository.dart';
 import '../theme/app_colors.dart';
 import 'apartados_screen.dart';
@@ -39,12 +40,14 @@ class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
     this.pedidosProductos = const PedidosProductosMockRepository(),
+    this.apartados = const ApartadosMockRepository(),
   });
 
-  /// SPEC 18: solo el módulo de Pedidos de Productos migra a Supabase en esta
-  /// fase; los otros tres siguen sobre sus listas en memoria. El default es la
-  /// fuente en memoria para que el shell se pueda construir suelto.
+  /// SPEC 18/19: los módulos de Pedidos de Productos y de Apartados migran a
+  /// Supabase; los otros dos siguen sobre sus listas en memoria. El default es
+  /// la fuente en memoria para que el shell se pueda construir suelto.
   final PedidosProductosRepository pedidosProductos;
+  final ApartadosRepository apartados;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -70,7 +73,7 @@ class _AppShellState extends State<AppShell> {
     Destino.productos => PedidosProductosScreen(
       repositorio: widget.pedidosProductos,
     ),
-    Destino.apartados => const ApartadosScreen(),
+    Destino.apartados => ApartadosScreen(repositorio: widget.apartados),
     Destino.inicio => HomeScreen(onIrAModulo: _irA),
     Destino.manualidades => const ManualidadesScreen(),
   };

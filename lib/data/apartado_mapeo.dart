@@ -1,0 +1,135 @@
+import '../models/abono.dart';
+import '../models/apartado.dart';
+import '../models/producto_apartado.dart';
+
+/// Columnas de `productos_apartados` que hacen falta para armar el modelo.
+/// `posicion` se lee pero no se usa para ordenar: el orden lo fija la consulta
+/// (ver [selectConHijos]) y es dato del dominio, no un accidente del recorrido.
+const String columnasProducto = 'posicion, nombre, costo, nota, created_at';
+
+/// Columnas de `abonos_apartados` que hacen falta para armar el modelo.
+/// `created_at` se pide solo para el desempate del orden, que hace Postgres, y
+/// ese desempate funciona porque el default de la columna es
+/// `clock_timestamp()` y no `now()`: `now()` es el inicio de la transacción, así
+/// que los abonos de un mismo `INSERT` múltiple salían todos con el mismo
+/// sello y el orden quedaba al arbitrio de la base.
+const String columnasAbono = 'fecha, monto, created_at';
+
+/// Embebido que trae los dos conjuntos de hijos anidados en la fila del
+/// apartado.
+///
+/// Los dos órdenes los fija la consulta, no Dart: `List.sort` no es estable y ni
+/// [ProductoApartado] ni [Abono] guardan la clave que desempata. Por eso los
+/// hijos viajan ordenados por la consulta y aquí solo se copian, en ese orden.
+const String selectConHijos =
+    '*, productos_apartados($columnasProducto), abonos_apartados($columnasAbono)';
+
+/// `numeric` vuelve de PostgREST como `int` cuando llega sin decimales y como
+/// `double` cuando los trae, así que hay que pasar por `num` y no por uno de
+/// los dos. El redondeo a centavos es el mismo que usa el modelo.
+///
+/// No es anulable porque en este módulo ningún monto lo es: `costo` de producto
+/// y `monto` de abono son `NOT NULL` y en el modelo son `double`.
+double leerMonto(Object? valor) =>
+    Apartado.redondearMonto((valor as num).toDouble());
+
+/// `timestamptz` llega con offset; la app trabaja en hora local y así los mocks
+/// y la base se comparan igual.
+DateTime leerFecha(Object? valor) => DateTime.parse(valor! as String).toLocal();
+
+DateTime? leerFechaOpcional(Object? valor) =>
+    valor == null ? null : DateTime.parse(valor as String).toLocal();
+
+/// Arma los productos embebidos. Vienen ordenados por `posicion ASC` desde la
+/// consulta y aquí solo se copian, en ese orden.
+List<ProductoApartado> productosDesdeFila(Object? filas) {
+  if (filas is! List) return const [];
+  return List.unmodifiable(
+    filas.map((fila) {
+      final producto = fila as Map<String, dynamic>;
+      return ProductoApartado(
+        nombre: producto['nombre'] as String,
+        costo: leerMonto(producto['costo']),
+        nota: producto['nota'] as String,
+      );
+    }),
+  );
+}
+
+/// Arma los abonos embebidos. Vienen ordenados por `fecha ASC, created_at ASC`
+/// desde la consulta y aquí solo se copian, en ese orden.
+List<Abono> abonosDesdeFila(Object? filas) {
+  if (filas is! List) return const [];
+  return List.unmodifiable(
+    filas.map((fila) {
+      final abono = fila as Map<String, dynamic>;
+      return Abono(
+        fecha: leerFecha(abono['fecha']),
+        monto: leerMonto(abono['monto']),
+      );
+    }),
+  );
+}
+
+/// Lo que sale de la base se pasa a local y se redondea a centavos, así el
+/// modelo es indistinguible del que arma el formulario.
+///
+/// No se mapean `total`, `totalAbonado`, `saldo`, `resumenProductos`, `estado`
+/// ni `esCerrado`: son getters y siguen derivándose en Dart con la misma lógica.
+Apartado apartadoDesdeFila(Map<String, dynamic> fila) => Apartado(
+  id: fila['id'] as String,
+  cliente: fila['cliente'] as String,
+  creadoPor: fila['usuario_creador'] as String,
+  fechaCreacion: leerFecha(fila['fecha_creacion']),
+  vencimiento: leerFecha(fila['vencimiento']),
+  telefono: fila['telefono'] as String,
+  productos: productosDesdeFila(fila['productos_apartados']),
+  abonos: abonosDesdeFila(fila['abonos_apartados']),
+  fechaCierre: leerFechaOpcional(fila['fecha_cierre']),
+);
+
+/// `id` no viaja: en un alta lo pone `gen_random_uuid()` y en una edición viaja
+/// en el `WHERE`, no en el cuerpo.
+///
+/// `fecha_creacion` sí viaja, y es la única columna de auditoría que se manda:
+/// es `NOT NULL` sin default, así que si no fuera en el mapa el alta fallaría.
+/// La manda el formulario (`DateTime.now()`) y no el usuario.
+Map<String, dynamic> filaDesdeApartado(Apartado apartado) => {
+  'cliente': apartado.cliente,
+  'usuario_creador': apartado.creadoPor,
+  'fecha_creacion': apartado.fechaCreacion.toUtc().toIso8601String(),
+  'vencimiento': apartado.vencimiento.toUtc().toIso8601String(),
+  'telefono': apartado.telefono,
+  'fecha_cierre': apartado.fechaCierre?.toUtc().toIso8601String(),
+};
+
+/// Filas hijas de un alta o una edición: los modelos `ProductoApartado` y
+/// `Abono` no tienen id, así que la escritura es borrar todas las del apartado y
+/// reinsertar las que haya.
+///
+/// `posicion` es el índice en la lista del modelo: el orden de los productos es
+/// un dato, y el `UNIQUE (apartado_id, posicion)` hace que un borrado fallido
+/// se vea como error de escritura en vez de duplicar productos en silencio.
+///
+/// Ninguna de las dos manda `created_at`: lo pone el default de la columna, que
+/// es `clock_timestamp()`. En abonos es lo que permite que dos abonos de la misma
+/// fecha regresen en el orden en que se insertaron.
+List<Map<String, dynamic>> filasDesdeProductos(Apartado apartado) => [
+  for (var i = 0; i < apartado.productos.length; i++)
+    {
+      'apartado_id': apartado.id,
+      'posicion': i,
+      'nombre': apartado.productos[i].nombre,
+      'costo': apartado.productos[i].costo,
+      'nota': apartado.productos[i].nota,
+    },
+];
+
+List<Map<String, dynamic>> filasDesdeAbonos(Apartado apartado) => [
+  for (final abono in apartado.abonos)
+    {
+      'apartado_id': apartado.id,
+      'fecha': abono.fecha.toUtc().toIso8601String(),
+      'monto': abono.monto,
+    },
+];

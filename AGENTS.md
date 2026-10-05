@@ -12,19 +12,21 @@ Flutter app (`pedidos_apartados_app`) for product orders, custom craft orders an
 |---|---|
 | Pedidos de Productos | Supabase (`SPEC 18`) |
 | Pedidos de Manualidades | `lib/data/mock_manualidades.dart` (in memory) |
-| Apartados | `lib/data/mock_apartados.dart` (in memory) |
+| Apartados | Supabase (`SPEC 19`) |
 
 - Module 1 goes through `PedidosProductosRepository`: the interface plus `PedidosProductosMockRepository` in `lib/data/pedidos_productos_repository.dart` (the mock survives only as the widgets' *default*, so the tests can pump a screen with no network); credentials in `lib/data/supabase_client.dart`; row↔model conversions in `lib/data/pedido_producto_mapeo.dart`; real writes in `lib/data/pedidos_productos_supabase_repository.dart`.
+- Module 3 mirrors it with `ApartadosRepository` in `lib/data/apartados_repository.dart`, row↔model conversions in `lib/data/apartado_mapeo.dart` and real writes in `lib/data/apartados_supabase_repository.dart`. That interface is deliberately **four** methods (`listar`, `crear`, `actualizar`, `eliminar`) — no `obtener`, no `listarStream`, no `incluirCerrados`, because apartados has no caller for any of the three. `ApartadosMockRepository` wraps `mockApartados` **live** (`listar()` → `mockApartados.toList()`, same object identities, so `FiltroLista` does not rebuild) and owns the `A-0NN` id generation that used to live in the alta form.
+- `ApartadosScreen` still filters `!apartado.esCerrado` in Dart: `esCerrado` derives from `saldo`, and `saldo` comes from summing both child tables, so the DB cannot decide what belongs to the list and what to the historial. `lib/data/apartado_mapeo.dart`'s `leerMonto` is **non-nullable** (unlike module 1's) because `productos_apartados.costo` and `abonos_apartados.monto` are `NOT NULL` and `double` in the model. `filaDesdeApartado` carries `fecha_creacion` — it is `NOT NULL` with no default, so omitting it breaks the alta.
 - `main()` **throws** when `SUPABASE_URL`/`SUPABASE_PUBLISHABLE_KEY` are missing. No mock fallback on purpose: a silent fallback looks exactly like a successful save. The credentials are compile-time constants, so the app only launches through `tool\run.ps1`.
 - **The list screen owns every write.** Alta and detalle return the model through `Navigator.pop` and the list persists it — `_escribir(() => repositorio.crear(...))` / `.actualizar(...)`. The alta form sends `id: ''` on purpose: Supabase assigns `gen_random_uuid()` and the list shows the id that comes back.
 - Layout: `lib/models/` (immutable classes + state enums), `lib/data/` (fixtures, client, repository + mapeo), `lib/screens/` (one screen per module, a `nuevo_*_screen.dart` form, and one screen per child record — `abono_pedido_screen.dart`, `producto_manualidad_screen.dart`), `lib/widgets/` (shared widgets/mixins), `lib/theme/`.
 
-### Network is always visible or reported (`SPEC 18`)
+### Network is always visible or reported (`SPEC 18`, `SPEC 19`)
 
 `lib/widgets/estado_supabase.dart` owns the two pieces:
 
 - `IndicadorGuardado` — the write veil: `AbsorbPointer` + `CircularProgressIndicator`, put over the list's `body`.
-- `LecturaFallida` — a read failed: a panel with **Reintentar**, never an infinite spinner.
+- `LecturaFallida` — a read failed: a panel with **Reintentar**, never an infinite spinner. Its `que` parameter (default `'los pedidos'`, `'los apartados'` in module 3) is what keeps one widget serving both modules: the message is `'No se pudieron leer $que'`.
 
 Rules behind them:
 
@@ -46,6 +48,7 @@ Rules behind them:
 - `BottomNavigationBar` and not `NavigationBar`: the classic one still measures 56px and paints no M3 indicator pill, `showSelectedShadow` is gone in this Flutter, so the flat bar is `elevation: 0`.
 - The `IndexedStack` is why switching tabs keeps each module's search text, state chip, date range and scroll — a `Navigator.push` per module lost all four. Each module keeps its own inner `Scaffold` (AppBar + FAB); the flows pushed on top cover the bar.
 - `_pestanas` is the single source of truth for order/labels/icons and the `switch` of `_cuerpo` is the other half (it won't compile if a destination is missing).
+- `AppShell` takes one repository per migrated module (`pedidosProductos`, `apartados`), both defaulting to their in-memory mock so the shell can be built bare. `MainApp` takes the nullable versions and `main()` fills in the Supabase ones. The other two destinations still build their screens with no source.
 - `_irA(Destino)` is the no-op-if-already-there path shared by the bar's `onTap` and the Home cards. The shell's `PopScope` (root route) sends Android back to Inicio from a module, while `canPop` stays `true` at Inicio — there `Route.popDisposition` is `bubble` and the system closes the app.
 - The Inicio tab is the old `HomeScreen`, which declares `enum Destino` and takes a required `onIrAModulo`. `HomeModule` swapped its `builder` for `destino` and the module→screen builders moved to the shell, so a module is reachable by one path only and `homeModules` no longer pushes routes.
 
@@ -96,14 +99,15 @@ Only on the manualidad form: `image_picker` (gallery + camera, `maxWidth: 1600`,
 
 ## Tests
 
-348 tests, all run by `flutter test`:
+355 tests, all run by `flutter test`:
 
 - `test/validaciones_test.dart` (285) — unit tests on the model rules plus the widget groups `modelo`, `alta de pedido`, `alta de manualidad`, `producto de manualidad`, `alta de apartado`, `producto de apartado`, `lista de apartados`, `detalle del pedido`, `detalle de manualidad`, `detalle de apartado`, `abono sin costo definido`, `lista de pedidos`, `lista de manualidades`, `diálogos de confirmación`, `lista de historial`, `detalle del historial`, `historial de manualidades`, `detalle del historial de manualidades`, `historial de apartados`, `detalle del historial de apartados`, `visor de imágenes`, `barra de navegación inferior`.
 - `test/confirmar_salida_test.dart` (56) — groups `nuevo pedido`, `detalle del pedido`, `nuevo pedido de manualidad`, `nuevo apartado`, `detalle de manualidad`, `producto de manualidad`, `detalle de apartado`.
-- `test/estado_supabase_test.dart` (4) — the SPEC 18 network states: read failure + Reintentar, the historial's read failure, the write veil blocking the FAB, a failed write not announcing an alta.
+- `test/estado_supabase_test.dart` (8) — the network states, once per module that has a real source: read failure + Reintentar, the historial's read failure, the write veil blocking the FAB, a failed write not announcing an alta. Module 1's group keeps saying "los pedidos" and module 3's "los apartados" off the same `LecturaFallida.que`.
 - `test/repositorio_supabase_test.dart` (3) — the real repository against a fake `http.Client` injected in the `SupabaseClient`, so what it *asks* the DB is asserted without a network: alta sends the model's abonos and not the row's, edit replaces them, no abonos means no insert into the child table. `.single()` sends `Accept: application/vnd.pgrst.object+json`, so POST/PATCH return an object, not a list — the fake must mirror that.
+- `test/repositorio_apartados_supabase_test.dart` (3) — the same skeleton for module 3, whose save is five trips (alta, delete ×2, insert ×2): alta sends the form model's products (with `posicion` as the list index) and abonos, not the row's stale children; edit deletes and reinserts both child tables; with no products and no abonos the two inserts are skipped but the deletes still go.
 
-**Baseline: 341 passed / 7 failed on this branch, and the 7 are not yours.** Get it before blaming a feature of your own.
+**Baseline: 348 passed / 7 failed on this branch, and the 7 are not yours.** Get it before blaming a feature of your own.
 
 | Failing test | Why |
 |---|---|
@@ -120,7 +124,8 @@ Test traps:
 - That resize also flips `showDateRangePicker` into a full-screen calendar stacking four months, so a helper that taps `find.text('1').first` then `.last` — as module 1's `aplicarRango` still does — silently picks a day in the wrong month and the range is never applied. Locate days by `find.bySemanticsLabel` + `MaterialLocalizations.formatFullDate`, which is size-independent (two date-dependent tests now pass because of this).
 - The manualidad detail's badge shares its "Pagado" label with the manual switch, so its tests look the chip up with the top-level `_badge(tester, label)` helper (scoped to the `AppBar`) instead of a bare `find.text`.
 - Form-error guard tests compare `_separacion` (distance between two widgets), not absolute `dy`, because `enterText` focuses the field and the caret scroll moves everything.
-- `specs/NN-slug.md` is the per-feature plan of record (`01-pantalla-home` … `18-backend-supabase`), written with the `spec`/`spec-impl` skills; a feature normally lands on its own branch. Read the newest spec for a module before touching it. **The specs drift: the code and the tests are the ground truth** — SPEC 08 listed "varios productos en un mismo pedido de manualidad" as out of scope and it is implemented. No spec ticks its acceptance boxes; they are a checklist, not a status report.
+- An apartados alta needs **two** `Guardar` taps, one per screen: the product is mandatory (`NuevoApartadoScreen._validarFormulario` returns true only with a non-empty `_productos`), so you save `ProductoApartadoScreen` first and then the apartado itself. Stop after the second one with a bare `pump()` — the second tap is what raises the veil, and `pumpAndSettle` never returns while the indicator spins. The form also needs the 900×2400 surface.
+- `specs/NN-slug.md` is the per-feature plan of record (`01-pantalla-home` … `19-backend-supabase-apartados`), written with the `spec`/`spec-impl` skills; a feature normally lands on its own branch. Read the newest spec for a module before touching it. **The specs drift: the code and the tests are the ground truth** — SPEC 08 listed "varios productos en un mismo pedido de manualidad" as out of scope and it is implemented. No spec ticks its acceptance boxes; they are a checklist, not a status report. SPEC 19 also missed one thing SPEC 18 never hit: `alta de apartado` asserted the `A-0NN` id the *form* used to generate, so the assertion moved out with the id.
 
 The suite is the only verification that works on this machine (see `flutter analyze` below), so a feature is not done until it is green.
 
@@ -128,7 +133,7 @@ The suite is the only verification that works on this machine (see `flutter anal
 
 - `flutter pub get` — install deps.
 - `dart analyze lib test` — lint/static analysis (platform dirs are excluded in `analysis_options.yaml`). **Not** `flutter analyze`: the analysis server crashes with a `FormatException` triggered by the `á` in the original repo path.
-- `flutter test` — the 348 tests above.
+- `flutter test` — the 355 tests above.
 - `powershell -ExecutionPolicy Bypass -File tool\run.ps1` — launch the app. **Not** `flutter run`: the two `--dart-define` are compile-time constants and `main()` throws without them. `tool\leer_env.ps1` is the shared `.env` reader (dot-sourced by `tool\run.ps1` and `tool\build_apk.ps1`), so both routes fail identically when a key is missing. `-d <id>` picks the device.
 - `powershell -ExecutionPolicy Bypass -File tool\build_apk.ps1` — **the only way to produce a distributable APK.** `flutter build apk --release` on its own packs arm64-v8a + armeabi-v7a + x86_64 into one file (~50 MB, 98% native `.so`); the script pins `--target-platform android-arm64` (~17 MB) and fails above 22 MB. `-TargetPlatform android-arm` builds the 32-bit fallback (~15 MB). README ("Compilación y Distribución") has the release checklist (bump `version: 0.1.0+N` in `pubspec.yaml`, or Android refuses the update).
 - **Release builds only work from a pure-ASCII path.** From an accented path (`C:\Users\Pedro Ramírez\...`) `flutter build apk --release` fails at the AOT step with `Unable to read file: ...app.dill` / `AOT snapshotter exited with code 255`, deterministically, and it is **not** the project's fault: `gen_snapshot` cannot read a non-ANSI path (system code page 1252) even though the 32 MB `.dill` is on disk and opens fine from PowerShell. Three workarounds were tried and **all fail**: `chcp 65001` (the console code page is not the ANSI one Gradle passes on), a directory junction (Gradle canonicalizes it back), and `subst P:` (clears `gen_snapshot` but Kotlin's incremental compiler then dies with `Could not close incremental caches` across roots). The working copy lives at the ASCII path `C:\src\apartados-pedidos-app` and builds there.

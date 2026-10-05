@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../widgets/decoracion_campo.dart';
 
-import '../data/mock_apartados.dart';
 import '../data/usuario_demo.dart';
 import '../models/abono.dart';
 import '../models/apartado.dart';
@@ -204,7 +203,7 @@ class _NuevoApartadoScreenState extends State<NuevoApartadoScreen>
     }
     final monto = parseMonto(_abonoController.text);
     final apartado = Apartado(
-      id: 'A-${(mockApartados.length + 1).toString().padLeft(3, '0')}',
+      id: '',
       cliente: _clienteController.text.trim(),
       creadoPor: usuarioDemo,
       fechaCreacion: DateTime.now(),
