@@ -1,77 +1,88 @@
-import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:supabase_flutter/supabase_flutter.dart';
-
-import 'package:pedidos_apartados_app/data/manualidades_supabase_repository.dart';
-import 'package:pedidos_apartados_app/screens/manualidades_screen.dart';
+import 'package:pedidos_apartados_app/data/manualidades_repository.dart';
+import 'package:pedidos_apartados_app/models/manualidad.dart';
 import 'package:pedidos_apartados_app/screens/historial_manualidades_screen.dart';
+import 'package:pedidos_apartados_app/screens/manualidades_screen.dart';
 
-class _FakeClient extends http.BaseClient {
-  _FakeClient({this.getStatus = 200, this.postStatus = 201});
+class _RepositorioManualidadesFalso implements ManualidadesRepository {
+  _RepositorioManualidadesFalso();
 
-  final int getStatus;
-  final int postStatus;
-  final List<http.Request> requests = <http.Request>[];
+  Exception? fallaAlListar;
+  Exception? fallaAlGuardar;
+
+  Completer<void>? esperaAlListar;
+  Completer<void>? esperaAlGuardar;
 
   @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    if (request is http.Request) {
-      requests.add(request);
-    }
-    final method = request.method;
-    String body;
-    int statusCode = 200;
-    if (method == 'GET') {
-      body = '[]';
-      statusCode = getStatus;
-    } else if (method == 'POST') {
-      body = jsonEncode({
-        'id': 'm-uuid-test',
-        'cliente': 'Test',
-        'producto': 'Trabajo',
-        'telefono': '',
-        'fecha_entrega': '2026-10-15T00:00:00.000Z',
-        'estado': 'pendiente',
-        'usuario_creador': 'test',
-        'fecha_creacion': '2026-10-05T00:00:00.000Z',
-        'fecha_cierre': null,
-        'anticipo': null,
-        'pagado': false,
-        'imagenes': null,
-        'productos_manualidades': <dynamic>[],
-        'abonos_manualidades': <dynamic>[],
-      });
-      statusCode = postStatus;
-    } else {
-      body = '[]';
-      statusCode = 200;
-    }
-    return http.StreamedResponse(
-      Stream<List<int>>.fromIterable([utf8.encode(body)]),
-      statusCode,
-      headers: const {'content-type': 'application/json'},
-    );
+  Future<List<Manualidad>> listar({bool incluirCerrados = false}) async {
+    await esperaAlListar?.future;
+    final falla = fallaAlListar;
+    if (falla != null) throw falla;
+    return <Manualidad>[];
   }
-}
 
-SupabaseClient _buildClient(http.BaseClient fake) {
-  return SupabaseClient(
-    'https://test.supabase.co',
-    'anon',
-    httpClient: fake,
-  );
+  @override
+  Future<Manualidad> crear(Manualidad manualidad) async {
+    await esperaAlGuardar?.future;
+    final falla = fallaAlGuardar;
+    if (falla != null) throw falla;
+    return manualidad;
+  }
+
+  @override
+  Future<Manualidad> actualizar(Manualidad manualidad) async {
+    await esperaAlGuardar?.future;
+    final falla = fallaAlGuardar;
+    if (falla != null) throw falla;
+    return manualidad;
+  }
+
+  @override
+  Future<void> eliminar(String id) async {}
 }
 
 void main() {
+  Future<void> llenarAltaManualidad(WidgetTester tester) async {
+    final camposIniciales = find.byType(TextFormField);
+    if (camposIniciales.evaluate().isNotEmpty) {
+      await tester.enterText(camposIniciales.at(0), 'Ana');
+      await tester.pump();
+    }
+    if (camposIniciales.evaluate().length > 1) {
+      await tester.enterText(camposIniciales.at(1), '5512345678');
+      await tester.pump();
+    }
+
+    await tester.tap(find.text('Agregar producto'));
+    await tester.pumpAndSettle();
+
+    final camposProducto = find.byType(TextFormField);
+    if (camposProducto.evaluate().isNotEmpty) {
+      await tester.enterText(camposProducto.first, 'Vaso');
+      await tester.pump();
+    }
+    if (camposProducto.evaluate().length > 2) {
+      await tester.enterText(camposProducto.at(2), '250');
+    } else if (camposProducto.evaluate().length > 1) {
+      await tester.enterText(camposProducto.at(1), '250');
+    }
+    await tester.pump();
+
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Agregar producto'), findsOneWidget);
+  }
+
   group('estados de red manualidades', () {
     testWidgets('lectura fallida muestra LecturaFallida con que "los trabajos"',
         (tester) async {
-      final fake = _FakeClient(getStatus: 500);
-      final cliente = _buildClient(fake);
-      final repo = ManualidadesSupabaseRepository(cliente: cliente);
+      final repo = _RepositorioManualidadesFalso()
+        ..fallaAlListar = Exception('sin red');
 
       await tester.pumpWidget(
         MaterialApp(
@@ -81,8 +92,7 @@ void main() {
         ),
       );
 
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pumpAndSettle();
 
       expect(find.text('No se pudieron leer los trabajos'), findsOneWidget);
       expect(find.byIcon(Icons.refresh), findsOneWidget);
@@ -90,9 +100,8 @@ void main() {
 
     testWidgets('historial: lectura fallida muestra LecturaFallida',
         (tester) async {
-      final fake = _FakeClient(getStatus: 500);
-      final cliente = _buildClient(fake);
-      final repo = ManualidadesSupabaseRepository(cliente: cliente);
+      final repo = _RepositorioManualidadesFalso()
+        ..fallaAlListar = Exception('sin red');
 
       await tester.pumpWidget(
         MaterialApp(
@@ -102,8 +111,7 @@ void main() {
         ),
       );
 
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pumpAndSettle();
 
       expect(find.text('No se pudieron leer los trabajos'), findsOneWidget);
       expect(find.byIcon(Icons.refresh), findsOneWidget);
@@ -111,9 +119,12 @@ void main() {
 
     testWidgets('veloz de escritura bloquea el FAB mientras guarda',
         (tester) async {
-      final fake = _FakeClient();
-      final cliente = _buildClient(fake);
-      final repo = ManualidadesSupabaseRepository(cliente: cliente);
+      final espera = Completer<void>();
+      final repo = _RepositorioManualidadesFalso()..esperaAlGuardar = espera;
+
+      tester.view.physicalSize = const Size(900, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -123,32 +134,44 @@ void main() {
         ),
       );
 
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 10));
-
-      final fabFinder = find.byType(FloatingActionButton);
-      expect(fabFinder, findsOneWidget);
-      expect(tester.widget<FloatingActionButton>(fabFinder).onPressed, isNotNull);
-
-      await tester.tap(fabFinder);
       await tester.pumpAndSettle();
 
-      final guardar = find.text('Guardar');
-      expect(guardar, findsOneWidget);
+      final fabFinderInicial = find.byType(FloatingActionButton);
+      expect(fabFinderInicial, findsOneWidget);
+      expect(
+        tester.widget<FloatingActionButton>(fabFinderInicial).onPressed,
+        isNotNull,
+      );
 
-      await tester.ensureVisible(guardar);
-      await tester.tap(guardar);
+      await tester.tap(fabFinderInicial);
+      await tester.pumpAndSettle();
+
+      await llenarAltaManualidad(tester);
+
+      expect(find.text('Agregar producto'), findsOneWidget);
+      final botonGuardarManualidad = find.text('Guardar').last;
+      await tester.ensureVisible(botonGuardarManualidad);
+      await tester.pump();
+      await tester.tap(botonGuardarManualidad);
+      await tester.pump();
       await tester.pump();
 
+      final fabDurante = find.byType(FloatingActionButton);
+      expect(fabDurante, findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      final fabDuranteEscritura = tester.widget<FloatingActionButton>(fabFinder);
-      expect(fabDuranteEscritura.onPressed, isNull);
+      expect(tester.widget<FloatingActionButton>(fabDurante).onPressed, isNull);
 
+      espera.complete();
       await tester.pumpAndSettle();
     });
 
     testWidgets('escritura fallida no anuncia un alta', (tester) async {
-      final repo = ManualidadesSupabaseRepository(cliente: _buildClient(_HttpFalso()));
+      final repo = _RepositorioManualidadesFalso()
+        ..fallaAlGuardar = Exception('sin red');
+
+      tester.view.physicalSize = const Size(900, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -158,16 +181,19 @@ void main() {
         ),
       );
 
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byType(FloatingActionButton));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Guardar'));
-      await tester.tap(find.text('Guardar'));
+      await llenarAltaManualidad(tester);
+
+      expect(find.text('Agregar producto'), findsOneWidget);
+      final botonGuardarManualidad = find.text('Guardar').last;
+      await tester.ensureVisible(botonGuardarManualidad);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 10));
+      await tester.tap(botonGuardarManualidad);
+      await tester.pumpAndSettle();
 
       expect(find.textContaining('Pedido registrado'), findsNothing);
       expect(find.byType(SnackBar), findsOneWidget);
@@ -177,21 +203,4 @@ void main() {
       );
     });
   });
-}
-
-class _HttpFalso extends http.BaseClient {
-  _HttpFalso();
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    if (request.method == 'POST' &&
-        request.url.toString().contains('/manualidades')) {
-      return http.StreamedResponse(
-        Stream<List<int>>.fromIterable([utf8.encode('{"message":"error"}')]),
-        500,
-        headers: const {'content-type': 'application/json'},
-      );
-    }
-    return _FakeClient().send(request);
-  }
 }
