@@ -39,14 +39,16 @@ class _HttpFalso extends http.BaseClient {
       return http.StreamedResponse(
         Stream<List<int>>.fromIterable([utf8.encode('[]')]),
         200,
-        headers: const {'content-type': 'application/json'},
+        request: request,
+        headers: const {'content-type': 'application/json; charset=utf-8'},
       );
     }
     final respuesta = _respuestas.removeAt(0);
     return http.StreamedResponse(
       Stream<List<int>>.fromIterable([utf8.encode(respuesta)]),
       200,
-      headers: const {'content-type': 'application/json'},
+      request: request,
+      headers: const {'content-type': 'application/json; charset=utf-8'},
     );
   }
 }
@@ -57,8 +59,14 @@ SupabaseClient _clienteCon(_HttpFalso http) => SupabaseClient(
       httpClient: http,
     );
 
-ManualidadesSupabaseRepository _repoCon(_HttpFalso http) =>
-    ManualidadesSupabaseRepository(cliente: _clienteCon(http));
+ManualidadesSupabaseRepository _repoCon(_HttpFalso http) {
+  final cliente = _clienteCon(http);
+  // El `SupabaseClient` arranca un temporizador de Realtime al construirse: sin
+  // liberarlo, la prueba falla con "A Timer is still pending" aunque el
+  // repositorio esté perfecto.
+  addTearDown(() async => cliente.dispose());
+  return ManualidadesSupabaseRepository(cliente: cliente);
+}
 
 Map<String, dynamic> _filaBase() => {
       'id': 'm-uuid-1',
@@ -82,11 +90,11 @@ void main() {
     test('alta envía productos y abonos del formulario', () async {
       final http = _HttpFalso([
         jsonEncode(_filaBase()), // POST manualidades select+single
-        '[]', // PATCH imagenes (update sin select)
         '[]', // DELETE productos
         '[]', // DELETE abonos
         '[]', // INSERT productos
         '[]', // INSERT abonos
+        '[]', // PATCH imagenes (update sin select)
       ]);
 
       final manualidad = Manualidad(
@@ -115,13 +123,13 @@ void main() {
 
     test('edición reemplaza hijos (delete + insert)', () async {
       final http = _HttpFalso([
-        jsonEncode([{'imagenes': null}]), // GET imagenes previas
+        jsonEncode({'imagenes': null}), // GET imagenes previas
         jsonEncode(_filaBase()), // PATCH/UPDATE manualidades select+single
-        '[]', // PATCH imagenes
         '[]', // DELETE productos
         '[]', // DELETE abonos
         '[]', // INSERT productos
         '[]', // INSERT abonos
+        '[]', // PATCH imagenes
       ]);
 
       final manualidad = Manualidad(
@@ -151,11 +159,11 @@ void main() {
     test('sin productos ni abonos no inserta hijos pero sí borra anteriores',
         () async {
       final http = _HttpFalso([
-        jsonEncode([{'imagenes': null}]), // GET
+        jsonEncode({'imagenes': null}), // GET
         jsonEncode(_filaBase()), // UPDATE select+single
-        '[]', // PATCH imagenes
         '[]', // DELETE productos
         '[]', // DELETE abonos
+        '[]', // PATCH imagenes
       ]);
 
       final manualidad = Manualidad(
