@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
 
-/// En web no se puede leer un archivo local, así que el visor muestra el mismo
-/// marcador que usa la miniatura en vez de la foto.
+import 'imagen_no_disponible.dart';
+import 'ruta_imagen.dart';
+
+/// Stub web del visor: en web no se puede leer un archivo local, así que una
+/// ruta de la caché muestra el nombre del archivo y una URL de Storage —que sí
+/// se puede pedir por red, pero en esta fase no se descarga a propósito— muestra
+/// el mismo marcador que usa la miniatura. [esRutaRemota] es el predicado que
+/// decide entre las dos.
 class ImagenCompleta extends StatelessWidget {
   const ImagenCompleta({super.key, required this.ruta});
 
@@ -15,6 +21,7 @@ class ImagenCompleta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (esRutaRemota(ruta)) return const ImagenNoDisponible();
     // `FittedBox` porque este mismo marcador sale en el visor y en la miniatura
     // de la tira, y en 60 px de alto el icono y el nombre no caben.
     return FittedBox(

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../widgets/decoracion_campo.dart';
 
-import '../data/mock_manualidades.dart';
 import '../data/usuario_demo.dart';
 import '../models/manualidad.dart';
 import '../models/producto_manualidad.dart';
@@ -211,7 +210,7 @@ class _NuevoPedidoManualidadScreenState
       return;
     }
     final manualidad = Manualidad(
-      id: 'm${(mockManualidades.length + 1).toString().padLeft(3, '0')}',
+      id: '',
       cliente: _clienteController.text.trim(),
       telefono: _telefonoController.text.trim(),
       producto: Manualidad.resumenProductos(_productos),

@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
 
-import '../data/mock_manualidades.dart';
+import '../data/manualidades_repository.dart';
 import '../models/manualidad.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/estado_supabase.dart';
 import '../widgets/filtro_lista.dart';
 import 'historial_manualidades_screen.dart';
 import 'manualidad_detalle_screen.dart';
 import 'nuevo_pedido_manualidad_screen.dart';
 
 class ManualidadesScreen extends StatefulWidget {
-  const ManualidadesScreen({super.key});
+  const ManualidadesScreen({
+    super.key,
+    this.repositorio = const ManualidadesMockRepository(),
+  });
+
+  final ManualidadesRepository repositorio;
 
   @override
   State<ManualidadesScreen> createState() => _ManualidadesScreenState();
@@ -27,8 +33,67 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
   EstadoManualidad? _filtroEstado;
   DateTimeRange? _rango;
 
+  List<Manualidad>? _manualidades;
+  Object? _error;
+  bool _guardando = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargar();
+  }
+
+  Future<void> _cargar() async {
+    setState(() {
+      _manualidades = null;
+      _error = null;
+    });
+    try {
+      final datos = await widget.repositorio.listar();
+      if (!mounted) {
+        return;
+      }
+      setState(() => _manualidades = datos);
+    } catch (e, st) {
+      debugPrint('Error al cargar manualidades: $e\n$st');
+      if (!mounted) {
+        return;
+      }
+      setState(() => _error = e);
+    }
+  }
+
+  Future<T?> _escribir<T>(Future<T> Function() accion) async {
+    setState(() => _guardando = true);
+    try {
+      final resultado = await accion();
+      await _cargar();
+      if (!mounted) {
+        return resultado;
+      }
+      setState(() => _guardando = false);
+      return resultado;
+    } catch (e, st) {
+      debugPrint('Error al guardar manualidad: $e\n$st');
+      if (!mounted) {
+        return null;
+      }
+      setState(() => _guardando = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('No se pudo guardar el trabajo. Inténtalo de nuevo.'),
+            backgroundColor: AppColors.alert,
+          ),
+        );
+      return null;
+    }
+  }
+
   List<Manualidad> _calcularFiltradas() {
-    return mockManualidades.where((m) {
+    final base = _manualidades ?? const <Manualidad>[];
+    return base.where((m) {
       final coincideBusqueda =
           _busqueda.isEmpty ||
           m.cliente.toLowerCase().contains(_busqueda.toLowerCase());
@@ -49,34 +114,28 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
   }
 
   Future<void> _abrirDetalle(Manualidad manualidad) async {
-    final id = manualidad.id;
     final resultado = await Navigator.push<Manualidad>(
       context,
       MaterialPageRoute(
         builder: (context) => ManualidadDetalleScreen(manualidad: manualidad),
       ),
     );
-    if (resultado == null) {
+    if (resultado == null || !mounted) {
       return;
     }
-    if (!context.mounted) {
-      return;
-    }
-    final indice = mockManualidades.indexWhere((m) => m.id == id);
-    if (indice < 0) {
-      return;
-    }
-    setState(() => mockManualidades[indice] = resultado);
-    _filtro.invalidar();
+    await _escribir(() => widget.repositorio.actualizar(resultado));
   }
 
   Future<void> _abrirHistorial() async {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => const HistorialManualidadesScreen(),
+        builder: (context) => HistorialManualidadesScreen(
+          repositorio: widget.repositorio,
+        ),
       ),
     );
+    await _cargar();
   }
 
   Future<void> _seleccionarRango() async {
@@ -106,95 +165,112 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
           ),
         ],
       ),
-      body: Column(
+      body: Stack(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: _buscador ??= TextField(
-              onChanged: (value) => setState(() => _busqueda = value),
-              decoration: InputDecoration(
-                hintText: 'Buscar por cliente',
-                prefixIcon: Icon(Icons.search),
-                border: bordeBusqueda,
-                enabledBorder: bordeBusqueda,
-                focusedBorder: bordeBusquedaFoco,
-              ),
-            ),
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                _chip(null),
-                for (final estado in EstadoManualidad.values) _chip(estado),
-                IconButton(
-                  onPressed: _seleccionarRango,
-                  tooltip: 'Filtrar por fechas',
-                  padding: EdgeInsets.zero,
-                  icon: Icon(
-                    Icons.date_range,
-                    color: _rango == null
-                        ? AppColors.text
-                        : AppColors.secondary,
+          Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: _buscador ??= TextField(
+                  onChanged: (value) => setState(() => _busqueda = value),
+                  decoration: InputDecoration(
+                    hintText: 'Buscar por cliente',
+                    prefixIcon: Icon(Icons.search),
+                    border: bordeBusqueda,
+                    enabledBorder: bordeBusqueda,
+                    focusedBorder: bordeBusquedaFoco,
                   ),
                 ),
-                const SizedBox(width: 8),
-              ],
-            ),
-          ),
-          if (_rango != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${_formatoFecha(_rango!.start)} — '
-                      '${_formatoFecha(_rango!.end)}',
-                      style: const TextStyle(color: AppColors.text),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => setState(() => _rango = null),
-                    borderRadius: BorderRadius.circular(12),
-                    child: const Padding(
-                      padding: EdgeInsets.all(4),
-                      child: Icon(Icons.close, size: 18, color: AppColors.text),
-                    ),
-                  ),
-                ],
               ),
-            ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: registros.isEmpty
-                ? const Center(child: Text('Sin resultados'))
-                : _filtro.pintar(_construirLista),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    _chip(null),
+                    for (final estado in EstadoManualidad.values) _chip(estado),
+                    IconButton(
+                      onPressed: _seleccionarRango,
+                      tooltip: 'Filtrar por fechas',
+                      padding: EdgeInsets.zero,
+                      icon: Icon(
+                        Icons.date_range,
+                        color: _rango == null
+                            ? AppColors.text
+                            : AppColors.secondary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ),
+              ),
+              if (_rango != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${_formatoFecha(_rango!.start)} — '
+                          '${_formatoFecha(_rango!.end)}',
+                          style: const TextStyle(color: AppColors.text),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => setState(() => _rango = null),
+                        borderRadius: BorderRadius.circular(12),
+                        child: const Padding(
+                          padding: EdgeInsets.all(4),
+                          child: Icon(Icons.close, size: 18, color: AppColors.text),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: registros.isEmpty
+                    ? const Center(child: Text('Sin resultados'))
+                    : _filtro.pintar(_construirLista),
+              ),
+            ],
           ),
+          if (_guardando) const IndicadorGuardado(),
+          if (_manualidades == null && _error != null)
+            LecturaFallida(
+              que: 'los trabajos',
+              onReintentar: _cargar,
+            ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
         heroTag: 'fab-manualidades',
-        onPressed: () async {
-          final manualidad = await Navigator.push<Manualidad>(
-            context,
-            MaterialPageRoute(
-              builder: (context) => const NuevoPedidoManualidadScreen(),
-            ),
-          );
-          if (manualidad == null || !context.mounted) {
-            return;
-          }
-          setState(() => mockManualidades.add(manualidad));
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: Text('Pedido registrado para ${manualidad.cliente}'),
-              ),
-            );
-        },
+        onPressed: _guardando
+            ? null
+            : () async {
+                final manualidad = await Navigator.push<Manualidad>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const NuevoPedidoManualidadScreen(),
+                  ),
+                );
+                if (manualidad == null || !mounted) {
+                  return;
+                }
+                final guardado = await _escribir(
+                  () => widget.repositorio.crear(manualidad),
+                );
+                if (!mounted || guardado == null) {
+                  return;
+                }
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(
+                      content: Text('Pedido registrado para ${guardado.cliente}'),
+                    ),
+                  );
+              },
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         tooltip: 'Agregar nuevo registro',

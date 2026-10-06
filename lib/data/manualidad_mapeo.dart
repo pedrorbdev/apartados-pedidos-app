@@ -1,0 +1,210 @@
+import '../models/abono.dart';
+import '../models/manualidad.dart';
+import '../models/producto_manualidad.dart';
+
+/// Columnas de `manualidades` que hacen falta para armar el modelo.
+const String columnasManualidad =
+    'id, cliente, producto, telefono, fecha_entrega, estado, usuario_creador, '
+    'fecha_creacion, fecha_cierre, anticipo, pagado, imagenes';
+
+/// Columnas de `productos_manualidades` que hacen falta para armar el modelo.
+/// `posicion` se lee pero no se usa para ordenar: el orden lo fija la consulta
+/// (ver [selectConHijos]) y es dato del dominio, no un accidente del recorrido.
+const String columnasProducto = 'posicion, nombre, costo, nota, created_at';
+
+/// Columnas de `abonos_manualidades` que hacen falta para armar el modelo.
+/// `created_at` se pide solo para el desempate del orden, que hace Postgres, y
+/// ese desempate funciona porque el default de la columna es `clock_timestamp()`
+/// y no `now()`: `now()` es el inicio de la transacción, así que los abonos de un
+/// mismo `INSERT` múltiple salían todos con el mismo sello y el orden quedaba al
+/// arbitrio de la base.
+const String columnasAbono = 'fecha, monto, created_at';
+
+/// Embebido que trae los dos conjuntos de hijos anidados en la fila del trabajo.
+///
+/// Los dos órdenes los fija la consulta, no Dart: `List.sort` no es estable y ni
+/// [ProductoManualidad] ni [Abono] guardan la clave que desempata. Por eso los
+/// hijos viajan ordenados por la consulta y aquí solo se copian, en ese orden.
+const String selectConHijos =
+    '$columnasManualidad, productos_manualidades($columnasProducto), '
+    'abonos_manualidades($columnasAbono)';
+
+/// Estados que admite la columna `estado`. `pagado` no está y no puede estar:
+/// sale del saldo ([Manualidad.estaPagado]) y jamás se persiste. `retrasado`
+/// tampoco se elige con un botón, pero se admite para no reventar una fila
+/// editada a mano desde el panel.
+const Map<String, EstadoManualidad> _estados = {
+  'pendiente': EstadoManualidad.pendiente,
+  'completado': EstadoManualidad.completado,
+  'retrasado': EstadoManualidad.retrasado,
+  'entregado': EstadoManualidad.entregado,
+  'cancelado': EstadoManualidad.cancelado,
+};
+
+EstadoManualidad estadoDesdeTexto(Object? valor) {
+  final estado = _estados['$valor'];
+  if (estado == null) {
+    throw FormatException(
+      'La columna estado trae un valor desconocido: $valor',
+    );
+  }
+  return estado;
+}
+
+String textoDeEstado(EstadoManualidad estado) => switch (estado) {
+  EstadoManualidad.pagado => throw StateError(
+    'El estado Pagado se deriva del saldo y no se persiste',
+  ),
+  _ => estado.name,
+};
+
+/// `numeric` vuelve de PostgREST como `int` cuando llega sin decimales y como
+/// `double` cuando los trae, así que hay que pasar por `num` y no por uno de los
+/// dos. El redondeo a centavos es el mismo que usa el modelo.
+///
+/// No es anulable en `abonos_manualidades.monto`, que es `NOT NULL`; el
+/// anulable de este módulo es el `costo` de un producto, que va por
+/// [leerMontoOpcional].
+double leerMonto(Object? valor) =>
+    Manualidad.redondearMonto((valor as num).toDouble());
+
+/// El `costo` de un producto puede ser nulo, y no es un descuido: "el precio
+/// todavía no se define" es un estado real de un trabajo. Con `costo` nulo no hay
+/// saldo ni tope de abono.
+double? leerMontoOpcional(Object? valor) =>
+    valor == null ? null : Manualidad.redondearMonto((valor as num).toDouble());
+
+/// `timestamptz` llega con offset; la app trabaja en hora local y así los mocks
+/// y la base se comparan igual.
+DateTime leerFecha(Object? valor) => DateTime.parse(valor! as String).toLocal();
+
+DateTime? leerFechaOpcional(Object? valor) =>
+    valor == null ? null : DateTime.parse(valor as String).toLocal();
+
+/// `text[]` acepta un array JSON tal cual, así que vuelve como `List` de `String`
+/// o `null`. `null` significa "este trabajo no tiene imágenes de referencia" y se
+/// conserva: las dos pantallas normalizan con `?? []` y no ven la diferencia.
+List<String>? leerImagenes(Object? valor) {
+  if (valor is! List) return null;
+  return List.unmodifiable(valor.map((e) => '$e'));
+}
+
+/// Arma los productos embebidos. Vienen ordenados por `posicion ASC` desde la
+/// consulta y aquí solo se copian, en ese orden.
+List<ProductoManualidad> productosDesdeFila(Object? filas) {
+  if (filas is! List) return const [];
+  return List.unmodifiable(
+    filas.map((fila) {
+      final producto = fila as Map<String, dynamic>;
+      return ProductoManualidad(
+        nombre: producto['nombre'] as String,
+        costo: leerMontoOpcional(producto['costo']),
+        nota: producto['nota'] as String,
+      );
+    }),
+  );
+}
+
+/// Arma los abonos embebidos. Vienen ordenados por `fecha ASC, created_at ASC`
+/// desde la consulta y aquí solo se copian, en ese orden.
+List<Abono> abonosDesdeFila(Object? filas) {
+  if (filas is! List) return const [];
+  return List.unmodifiable(
+    filas.map((fila) {
+      final abono = fila as Map<String, dynamic>;
+      return Abono(
+        fecha: leerFecha(abono['fecha']),
+        monto: leerMonto(abono['monto']),
+      );
+    }),
+  );
+}
+
+/// Lo que sale de la base se pasa a local y se redondea a centavos, así el modelo
+/// es indistinguible del que arma el formulario.
+///
+/// No se mapean `totalProductos`, `totalAbonado`, `saldo`, `topeAbono`,
+/// `esCerrado`, `estaPagado`, `esPendienteVencido`, `estadoEfectivo` ni
+/// `resumenProductos`: son getters y siguen derivándose en Dart con la misma
+/// lógica. El esquema no tiene dónde persistirlos.
+Manualidad manualidadDesdeFila(Map<String, dynamic> fila) => Manualidad(
+  id: fila['id'] as String,
+  cliente: fila['cliente'] as String,
+  producto: fila['producto'] as String,
+  telefono: fila['telefono'] as String,
+  fechaEntrega: leerFecha(fila['fecha_entrega']),
+  estado: estadoDesdeTexto(fila['estado']),
+  creadoPor: fila['usuario_creador'] as String,
+  createdAt: leerFecha(fila['fecha_creacion']),
+  fechaCierre: leerFechaOpcional(fila['fecha_cierre']),
+  anticipo: leerMontoOpcional(fila['anticipo']),
+  pagado: fila['pagado'] as bool? ?? false,
+  imagenes: leerImagenes(fila['imagenes']),
+  productos: productosDesdeFila(fila['productos_manualidades']),
+  abonos: abonosDesdeFila(fila['abonos_manualidades']),
+);
+
+/// `id` no viaja: en un alta lo pone `gen_random_uuid()` y en una edición viaja
+/// en el `WHERE`, no en el cuerpo.
+///
+/// `fecha_creacion` sí viaja, y es la única columna de auditoría que se manda:
+/// es `NOT NULL` sin default, así que si no fuera en el mapa el alta fallaría.
+/// La manda el formulario (`DateTime.now()`) y no el usuario.
+///
+/// Las columnas anulables viajan nulas, nunca se omiten: omitirlas en un
+/// `actualizar` dejaría el valor viejo pegado en la fila, y quitar un `anticipo`
+/// o un `fecha_cierre` tiene que borrarlo de verdad.
+///
+/// **`imagenes` es la excepción y va siempre ausente, a propósito.** El modelo
+/// lleva en ese campo rutas de la caché del teléfono, que en la fila no pueden
+/// aparecer nunca; las URLs definitivas las escribe el `PATCH` que hace el
+/// repositorio después de subirlas (ver `imagenesCanonicas`). Omitir la clave
+/// además resuelve el resto: en el alta la columna se queda en su `NULL` de
+/// default, y en la edición un `update` sin la columna **conserva** las URLs que
+/// ya estaban, así que un fallo a mitad de camino no deja el trabajo sin fotos.
+Map<String, dynamic> filaDesdeManualidad(Manualidad manualidad) => {
+  'cliente': manualidad.cliente,
+  'producto': manualidad.producto,
+  'telefono': manualidad.telefono,
+  'fecha_entrega': manualidad.fechaEntrega.toUtc().toIso8601String(),
+  'estado': textoDeEstado(manualidad.estado),
+  'usuario_creador': manualidad.creadoPor,
+  'fecha_creacion': manualidad.createdAt.toUtc().toIso8601String(),
+  'fecha_cierre': manualidad.fechaCierre?.toUtc().toIso8601String(),
+  'anticipo': manualidad.anticipo,
+  'pagado': manualidad.pagado ?? false,
+};
+
+/// Filas hijas de un alta o una edición: los modelos `ProductoManualidad` y
+/// `Abono` no tienen id, así que la escritura es borrar todas las del trabajo y
+/// reinsertar las que haya.
+///
+/// `posicion` es el índice en la lista del modelo: el orden de los productos es
+/// un dato, y el `UNIQUE (manualidad_id, posicion)` hace que un borrado fallido
+/// se vea como error de escritura en vez de duplicar productos en silencio.
+///
+/// Ninguna de las dos manda `created_at`: lo pone el default de la columna, que
+/// es `clock_timestamp()`. En abonos es lo que permite que dos abonos de la misma
+/// fecha regresen en el orden en que se insertaron.
+List<Map<String, dynamic>> filasDesdeProductos(Manualidad manualidad) {
+  final productos = manualidad.productos ?? const <ProductoManualidad>[];
+  return [
+    for (var i = 0; i < productos.length; i++)
+      {
+        'manualidad_id': manualidad.id,
+        'posicion': i,
+        'nombre': productos[i].nombre,
+        'costo': productos[i].costo,
+        'nota': productos[i].nota,
+      },
+  ];
+}
+
+List<Map<String, dynamic>> filasDesdeAbonos(Manualidad manualidad) => [
+  for (final abono in manualidad.abonos)
+    {
+      'manualidad_id': manualidad.id,
+      'fecha': abono.fecha.toUtc().toIso8601String(),
+      'monto': abono.monto,
+    },
+];
