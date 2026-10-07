@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme/app_colors.dart';
@@ -7,28 +8,32 @@ import '../widgets/decoracion_campo.dart';
 import '../widgets/estado_supabase.dart';
 import '../widgets/validacion_pedido.dart';
 
-/// SPEC 22 §5.1. La pantalla que sustituye al shell mientras no hay sesión.
-///
-/// **No hay enlace de registro, ni de "olvidé mi contraseña", ni de "Crear
-/// cuenta".** No es un conspicuo faltante: la política es que solo el admin crea
-/// cuentas, y una pantalla que ofrece algo que la app no puede hacer es peor que
-/// una que no lo ofrece.
-///
-/// **No navega al entrar bien.** El login no es una ruta empujada encima del
-/// shell: es el `home` que `Principal` cambia por el shell o por esta pantalla
-/// según lo que emita GoTrue. Por eso el único `Navigator` que aparece acá es el
-/// del diálogo de `ConfirmarSalida`.
+
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.cliente});
 
-  /// El cliente entra por parámetro y no se busca en `Supabase.instance`: el
-  /// getter global lleva un `assert(isInitialized)` que revienta en debug, y la
-  /// app lo recibe de `Principal`, que es el único que lo exige (5.2).
+  
   final SupabaseClient cliente;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
+
+/// Ancho máximo de la columna de contenido. En un teléfono no se nota —todo es
+/// más angosto—, pero en escritorio evita que los dos campos y el botón se
+/// estiren a los 700+ px que tiene la ventana: un campo de correo a esa anchura
+/// es incómodo de leer y se ve descuidado.
+const double _anchoMaximo = 440;
+
+/// El degradado de fondo: ciruela de [AppColors.primary] arriba y teal profundo
+/// abajo. Son los dos extremos de la paleta de la app —el ciruela de las barras
+/// y el teal de los bordes— puestos en vertical, así el login se reconoce como
+/// parte de la app sin ser una pantalla blanca más.
+const LinearGradient _degradado = LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: [AppColors.primary, Color(0xFF004D40)],
+);
 
 class _LoginScreenState extends State<LoginScreen> with ConfirmarSalida {
   /// El texto que se ve, dicho al revés del `message` de GoTrue: un
@@ -46,6 +51,40 @@ class _LoginScreenState extends State<LoginScreen> with ConfirmarSalida {
   bool _conTexto = false;
   bool _entrando = false;
   String? _error;
+
+  /// El ojo de la contraseña. Arranca apagado —la contraseña se oculta, que es
+  /// lo que hace una pantalla de acceso— y solo cambia cuando alguien lo pide.
+  bool _mostrarClave = false;
+
+  /// Las dos decoraciones del campo de contraseña, resueltas una sola vez.
+  ///
+  /// Son `late final` y no se arman en `build` porque el `InputDecoration` no
+  /// cambia salvo por el ojo: crear uno por reconstrucción es el mismo trabajo
+  /// inútil que las cachés de `decoracionCampo` evitan en los formularios (SPEC
+  /// 17). La variante visible no es otra función de `decoracionCampo` sino un
+  /// `copyWith` sobre la misma, porque todo lo demás —label, ícono, reserva de
+  /// error— es idéntico.
+  late final InputDecoration _claveOculta = decoracionCampo(
+    'Contraseña',
+    Icons.lock_outline,
+  ).copyWith(
+    suffixIcon: IconButton(
+      icon: const Icon(Icons.visibility_outlined),
+      tooltip: 'Mostrar contraseña',
+      onPressed: _alternarClave,
+    ),
+  );
+
+  late final InputDecoration _claveVisible = decoracionCampo(
+    'Contraseña',
+    Icons.lock_outline,
+  ).copyWith(
+    suffixIcon: IconButton(
+      icon: const Icon(Icons.visibility_off_outlined),
+      tooltip: 'Ocultar contraseña',
+      onPressed: _alternarClave,
+    ),
+  );
 
   /// "Algún campo tiene texto". Es la regla de `ConfirmarSalida` aplicada a una
   /// pantalla donde perder lo escrito es una molestia y no un dato perdido; la
@@ -79,6 +118,8 @@ class _LoginScreenState extends State<LoginScreen> with ConfirmarSalida {
       setState(() => _conTexto = conTexto);
     }
   }
+
+  void _alternarClave() => setState(() => _mostrarClave = !_mostrarClave);
 
   @override
   void dispose() {
@@ -139,64 +180,176 @@ class _LoginScreenState extends State<LoginScreen> with ConfirmarSalida {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Entrar')),
-      body: Stack(
-        children: [
-          SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Form(
-              key: _formKey,
-              canPop: popScopeCanPop,
-              onPopInvokedWithResult: onPopInvoked,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextFormField(
-                    controller: _correoController,
-                    validator: validarObligatorio,
-                    keyboardType: TextInputType.emailAddress,
-                    textCapitalization: TextCapitalization.none,
-                    autofillHints: const [AutofillHints.email],
-                    decoration: decoracionCampo('Correo', Icons.mail_outline),
-                    errorBuilder: errorReservado,
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _claveController,
-                    validator: validarObligatorio,
-                    obscureText: true,
-                    autofillHints: const [AutofillHints.password],
-                    decoration: decoracionCampo(
-                      'Contraseña',
-                      Icons.lock_outline,
-                    ),
-                    errorBuilder: errorReservado,
-                    onFieldSubmitted: (_) => _entrar(),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 16),
-                    _errorVisible(),
-                  ],
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: _entrando ? null : _entrar,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: AppColors.primary.withValues(
-                        alpha: 0.4,
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                    ),
-                    child: const Text('Entrar'),
-                  ),
-                ],
+    // Sin `AppBar`, nadie tiñe la barra de estado y la del tema (clara) dejaría
+    // íconos oscuros sobre el ciruela. `SystemUiOverlayStyle.light` es el que
+    // los pone blancos mientras esta pantalla es la visible.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: AppColors.primary,
+        body: Stack(
+          children: [
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(gradient: _degradado),
               ),
             ),
+            SafeArea(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: _anchoMaximo),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      // El mismo estiramiento que tenía el formulario contra la
+                      // ventana: acá el tope es el ancho máximo, así la tarjeta
+                      // llena esa medida y no una de más.
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _encabezado(),
+                        const SizedBox(height: 20),
+                        _tarjeta(),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (_entrando) const IndicadorGuardado(mensaje: 'Entrando…'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// El encabezado de marca: el ícono de la app en su círculo y el nombre, en
+  /// blanco sobre el degradado.
+  ///
+  /// Es compacto a propósito. El botón tiene que quedar a la vista en un
+  /// viewport de 800 × 600 sin scrollear —así lo miden las pruebas, y así lo
+  /// quiere cualquiera en un teléfono—, y todo lo que crezca acá se le resta a
+  /// ese presupuesto de altura.
+  Widget _encabezado() {
+    return Column(
+      children: [
+        Container(
+          width: 72,
+          height: 72,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.2),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
           ),
-          if (_entrando) const IndicadorGuardado(mensaje: 'Entrando…'),
+          child: const Icon(
+            Icons.shopping_bag,
+            size: 36,
+            color: AppColors.primary,
+          ),
+        ),
+        const SizedBox(height: 14),
+        const Text(
+          'Mercería Trinito',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 24,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 6),
+        /*Text(
+          // El resto de la app habla en voseo —"Revisá la conexión a internet"—,
+          // y esta es la primera frase que se lee.
+            
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.85),
+            fontSize: 14,
+          ),
+        ),*/
+      ],
+    );
+  }
+
+  /// La tarjeta blanca con el formulario. El borde teal es el mismo de las
+  /// tarjetas del shell, para que la puerta se parezca a la casa.
+  Widget _tarjeta() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.secondary.withValues(alpha: 0.3)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
         ],
+      ),
+      child: Form(
+        key: _formKey,
+        canPop: popScopeCanPop,
+        onPopInvokedWithResult: onPopInvoked,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Entrar',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: AppColors.text,
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _correoController,
+              validator: validarObligatorio,
+              keyboardType: TextInputType.emailAddress,
+              textCapitalization: TextCapitalization.none,
+              autofillHints: const [AutofillHints.email],
+              decoration: decoracionCampo('Correo', Icons.mail_outline),
+              errorBuilder: errorReservado,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _claveController,
+              validator: validarObligatorio,
+              obscureText: !_mostrarClave,
+              autofillHints: const [AutofillHints.password],
+              decoration: _mostrarClave ? _claveVisible : _claveOculta,
+              errorBuilder: errorReservado,
+              onFieldSubmitted: (_) => _entrar(),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              _errorVisible(),
+            ],
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: _entrando ? null : _entrar,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: AppColors.primary.withValues(
+                  alpha: 0.4,
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 16),
+              ),
+              icon: const Icon(Icons.login),
+              label: const Text('Entrar'),
+            ),
+          ],
+        ),
       ),
     );
   }
