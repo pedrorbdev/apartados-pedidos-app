@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import '../data/apartados_repository.dart';
 import '../data/manualidades_repository.dart';
 import '../data/pedidos_productos_repository.dart';
+import '../data/usuarios_repository.dart';
 import '../theme/app_colors.dart';
 import 'apartados_screen.dart';
 import 'home_screen.dart';
 import 'manualidades_screen.dart';
 import 'pedidos_productos_screen.dart';
+import 'usuarios_screen.dart';
 
 class _Pestana {
   final Destino destino;
@@ -43,12 +45,19 @@ class AppShell extends StatefulWidget {
     this.pedidosProductos = const PedidosProductosMockRepository(),
     this.apartados = const ApartadosMockRepository(),
     this.manualidades = const ManualidadesMockRepository(),
+    this.usuarios,
     this.onCerrarSesion,
   });
 
   final PedidosProductosRepository pedidosProductos;
   final ApartadosRepository apartados;
   final ManualidadesRepository manualidades;
+
+  /// SPEC 23 §3.8. En memoria solo cuando nadie lo inyecta: el mock muta
+  /// —`crearUsuario` agrega filas—, así que no puede ser `const` como los otros
+  /// tres y su default vive en el estado, que es el que lo conserva entre
+  /// reconstrucciones.
+  final UsuariosRepository? usuarios;
 
   /// SPEC 22 §5.4. Se lo pasa al `HomeScreen`, que es donde está el botón.
   ///
@@ -66,6 +75,13 @@ class _AppShellState extends State<AppShell> {
       _pestanas.indexWhere((p) => p.destino == destino);
 
   int _indice = _indiceDe(Destino.inicio);
+
+  /// El repositorio de cuentas que la lista usa: el inyectado, o uno en
+  /// memoria. `late` y no un getter, para que el mock sobreviva a las
+  /// reconstrucciones: un `UsuariosMockRepository()` por build borraría lo que
+  /// el alta acaba de crear.
+  late final UsuariosRepository _usuarios =
+      widget.usuarios ?? UsuariosMockRepository();
 
   void _irA(Destino destino) {
     final indice = _indiceDe(destino);
@@ -89,6 +105,7 @@ class _AppShellState extends State<AppShell> {
     Destino.manualidades => ManualidadesScreen(
       repositorio: widget.manualidades,
     ),
+    Destino.usuarios => UsuariosScreen(repositorio: _usuarios),
   };
 
   @override

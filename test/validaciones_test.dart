@@ -8,6 +8,7 @@ import 'package:pedidos_apartados_app/data/mock_manualidades.dart';
 import 'package:pedidos_apartados_app/data/mock_pedidos_productos.dart';
 import 'package:pedidos_apartados_app/data/sesion.dart';
 import 'package:pedidos_apartados_app/data/usuario_demo.dart';
+import 'package:pedidos_apartados_app/data/usuarios_repository.dart';
 import 'package:pedidos_apartados_app/models/abono.dart';
 import 'package:pedidos_apartados_app/models/apartado.dart';
 import 'package:pedidos_apartados_app/models/historial.dart';
@@ -23,12 +24,14 @@ import 'package:pedidos_apartados_app/screens/app_shell.dart';
 import 'package:pedidos_apartados_app/screens/historial_apartados_screen.dart';
 import 'package:pedidos_apartados_app/screens/historial_manualidades_screen.dart';
 import 'package:pedidos_apartados_app/screens/historial_pedidos_screen.dart';
+import 'package:pedidos_apartados_app/screens/home_screen.dart';
 import 'package:pedidos_apartados_app/screens/manualidad_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/manualidad_historial_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/manualidades_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_apartado_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_manualidad_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_producto_screen.dart';
+import 'package:pedidos_apartados_app/screens/nuevo_usuario_screen.dart';
 import 'package:pedidos_apartados_app/screens/pedido_producto_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/pedido_producto_historial_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/pedidos_productos_screen.dart';
@@ -37,6 +40,7 @@ import 'package:pedidos_apartados_app/screens/producto_manualidad_screen.dart';
 import 'package:pedidos_apartados_app/theme/app_colors.dart';
 import 'package:pedidos_apartados_app/theme/app_theme.dart';
 import 'package:pedidos_apartados_app/widgets/control_imagenes.dart';
+import 'package:pedidos_apartados_app/widgets/estado_supabase.dart';
 import 'package:pedidos_apartados_app/widgets/validacion_pedido.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -6134,6 +6138,122 @@ void main() {
         findsNothing,
       );
       expect(find.byType(ApartadoHistorialDetalleScreen), findsNothing);
+    });
+  });
+
+  // SPEC 23 §5. Cinco pruebas: el formulario de alta valida como los otros y
+  // la tarjeta de Inicio solo existe para administrador —ocultarla no es la
+  // seguridad (eso lo hace la base), es no prometerle a un vendedor algo que
+  // su rol no le deja usar.
+  group('alta de usuario', () {
+    Future<void> abrirAlta(WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: NuevoUsuarioScreen(repositorio: UsuariosMockRepository()),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> guardar(WidgetTester tester) async {
+      // El botón vive al fondo del `ListView`: sin bajar hasta él el tap cae
+      // en el vacío y la prueba pasaría sin validar nada.
+      final boton = find.widgetWithText(FilledButton, 'Guardar');
+      await tester.ensureVisible(boton);
+      await tester.pumpAndSettle();
+      await tester.tap(boton);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('rechaza el nombre vacío y permanece en el alta', (
+      tester,
+    ) async {
+      await abrirAlta(tester);
+      await guardar(tester);
+
+      expect(find.text('El nombre es obligatorio'), findsOneWidget);
+      expect(find.byType(NuevoUsuarioScreen), findsOneWidget);
+    });
+
+    testWidgets('rechaza un correo sin formato', (tester) async {
+      await abrirAlta(tester);
+      await tester.enterText(campo('Nombre'), 'Ana');
+      await tester.enterText(campo('Correo'), 'no-escorreo');
+      await tester.pumpAndSettle();
+      await guardar(tester);
+
+      expect(find.text('El correo no tiene un formato válido'), findsOneWidget);
+      expect(find.byType(NuevoUsuarioScreen), findsOneWidget);
+    });
+
+    testWidgets('rechaza una contraseña de menos de 6 caracteres', (
+      tester,
+    ) async {
+      await abrirAlta(tester);
+      await tester.enterText(campo('Nombre'), 'Ana');
+      await tester.enterText(campo('Correo'), 'ana@ejemplo.com');
+      await tester.enterText(campo('Contraseña'), '1234');
+      await tester.pumpAndSettle();
+      await guardar(tester);
+
+      expect(
+        find.text('La contraseña debe tener al menos 6 caracteres'),
+        findsOneWidget,
+      );
+      expect(find.byType(NuevoUsuarioScreen), findsOneWidget);
+      // Ninguna de las tres validaciones llega a escribir en el repositorio.
+      expect(find.byType(IndicadorGuardado), findsNothing);
+    });
+  });
+
+  group('gestion de usuarios', () {
+    /// Fija la sesión de mentira que `rolUsuarioActual()` lee; cada prueba la
+    /// devuelve a `null` en su `tearDown` para no dejar sesión colgada.
+    void sesionDe({required String rol}) {
+      usuarioDePrueba = User.fromJson({
+        'id': 'u-$rol',
+        'email': '$rol@pedidos.local',
+        'user_metadata': {'nombre': 'Nadia Cruz'},
+        'app_metadata': {'rol': rol},
+      });
+      addTearDown(() => usuarioDePrueba = null);
+    }
+
+    testWidgets('la tarjeta de Usuarios se ve con administrador', (
+      tester,
+    ) async {
+      sesionDe(rol: 'admin');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: HomeScreen(onIrAModulo: (_) {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Usuarios'), findsOneWidget);
+      expect(find.text('Crear y administrar cuentas'), findsOneWidget);
+    });
+
+    testWidgets('no se ve con vendedor', (tester) async {
+      sesionDe(rol: 'vendedor');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: HomeScreen(onIrAModulo: (_) {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Usuarios'), findsNothing);
+      expect(find.text('Crear y administrar cuentas'), findsNothing);
+      // Las tres de siempre siguen ahí.
+      expect(find.text('Pedidos de Productos'), findsOneWidget);
+      expect(find.text('Pedidos de Manualidades'), findsOneWidget);
+      expect(find.text('Apartados'), findsOneWidget);
     });
   });
 

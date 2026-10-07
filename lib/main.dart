@@ -8,6 +8,8 @@ import 'data/pedidos_productos_repository.dart';
 import 'data/pedidos_productos_supabase_repository.dart';
 import 'data/imagen_firmada.dart';
 import 'data/supabase_client.dart';
+import 'data/usuarios_repository.dart';
+import 'data/usuarios_supabase_repository.dart';
 import 'screens/app_shell.dart';
 import 'screens/principal.dart';
 import 'theme/app_theme.dart';
@@ -41,6 +43,7 @@ Future<void> main() async {
     pedidosProductos: PedidosProductosSupabaseRepository(cliente: cliente),
     apartados: ApartadosSupabaseRepository(cliente: cliente),
     manualidades: ManualidadesSupabaseRepository(cliente: cliente),
+    usuarios: UsuariosSupabaseRepository(cliente: cliente),
     // SPEC 22 §5.4: el diálogo de confirmación lo construye `HomeScreen` con
     // su propio contexto y se cierra antes de llegar acá; esto es solo el
     // efecto. No hay `Navigator`: el `Principal` cambia al `LoginScreen` solo
@@ -79,11 +82,13 @@ class MainApp extends StatelessWidget {
     this.repositorio,
     this.apartados,
     this.manualidades,
+    this.usuarios,
   });
 
   final PedidosProductosRepository? repositorio;
   final ApartadosRepository? apartados;
   final ManualidadesRepository? manualidades;
+  final UsuariosRepository? usuarios;
 
   @override
   Widget build(BuildContext context) {
@@ -93,6 +98,7 @@ class MainApp extends StatelessWidget {
         pedidosProductos: repositorio ?? const PedidosProductosMockRepository(),
         apartados: apartados ?? const ApartadosMockRepository(),
         manualidades: manualidades ?? const ManualidadesMockRepository(),
+        usuarios: usuarios ?? UsuariosMockRepository(),
       ),
     );
   }

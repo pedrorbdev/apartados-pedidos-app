@@ -134,7 +134,7 @@ Las cinco funciones hacen `revoke ... from public, anon` y `grant execute ... to
 
 ## 5. Pruebas
 
-- **`test/repositorio_usuarios_supabase_test.dart` (nuevo, 4).** El repositorio real contra un doble de `http.Client` inyectado en el `SupabaseClient`: `listar()` pide `/rest/v1/rpc/listar_usuarios` y mapea `activo`; `crear()` manda `p_correo`/`p_nombre`/`p_clave`/`p_rol`; `actualizar()` manda `p_id`/`p_nombre`/`p_rol` y omite `p_clave` si es `null`; `cambiar_estado()` manda `p_id`/`p_activo`.
+- **`test/repositorio_usuarios_supabase_test.dart` (nuevo, 4).** El repositorio real contra un doble de `http.Client` inyectado en el `SupabaseClient`: `listar()` pide `/rest/v1/rpc/listar_usuarios` y mapea `activo`; `crear()` manda `p_correo`/`p_nombre`/`p_clave`/`p_rol`; `actualizar()` manda `p_id`/`p_nombre`/`p_rol` y `p_clave: null` cuando la contraseña queda vacía —la función lo declara `default null`, así que es lo mismo que omitirlo—; `cambiar_estado()` manda `p_id`/`p_activo`.
 - **`test/estado_supabase_usuarios_test.dart` (nuevo, 4).** Con un repositorio falso: lectura fallida + Reintentar con `"los usuarios"`; el velo bloquea el FAB mientras guarda; una escritura fallida no cierra el formulario y muestra el `message` del `P0001`; un alta exitosa aparece en la lista.
 - **`test/validaciones_test.dart` (+5).** Grupo `alta de usuario`: nombre vacío, correo sin formato y contraseña de menos de 6. Grupo `gestion de usuarios`: la tarjeta se ve con administrador y no se ve con vendedor.
 - **`test/confirmar_salida_test.dart` (+2).** El alta y la edición de usuario piden confirmación al volver con datos sin guardar.
@@ -145,16 +145,28 @@ Línea base: 380 + 15 = **395 tests — 388 pasan, 7 fallan** (las 7 de SPEC 17)
 
 ## 6. Criterios de aceptación
 
-- [ ] Con la semilla admin, Inicio muestra la tarjeta "Usuarios"; con una cuenta vendedor, no.
-- [ ] Crear una cuenta con correo nuevo la agrega a `auth.users` y a `auth.identities`, con `rol` e `email_confirmed_at` puestos.
-- [ ] La cuenta creada inicia sesión y sus altas quedan con su `usuario_creador`.
-- [ ] Crear con un correo repetido falla con "Ya existe una cuenta con ese correo" y no crea nada.
-- [ ] Editar cambia el nombre y el rol; con la contraseña vacía la anterior sigue sirviendo.
-- [ ] Desactivar impide iniciar sesión; reactivar lo vuelve a permitir.
-- [ ] Degradar o desactivar al último administrador activo falla con un mensaje claro.
-- [ ] Llamar a cualquiera de los RPC con una sesión vendedor es rechazado por la base.
-- [ ] La lista muestra el chip `Inactivo` de una cuenta desactivada sin ocultarla.
-- [ ] `flutter analyze` limpio y `flutter test` en 395 (388 en verde).
+- [x] Con la semilla admin, Inicio muestra la tarjeta "Usuarios"; con una cuenta vendedor, no. — `gestion de usuarios` en `validaciones_test.dart`.
+- [x] Crear una cuenta con correo nuevo la agrega a `auth.users` y a `auth.identities`, con `rol` e `email_confirmed_at` puestos. — alta real verificada por SQL: fila con `rol`, `email_confirmed_at` y una identidad.
+- [x] La cuenta creada inicia sesión y sus altas quedan con su `usuario_creador`. — `POST /auth/v1/token?grant_type=password` devuelve 200 con `access_token`; el `usuario_creador` lo cubre la prueba `alta de apartado` de SPEC 22.
+- [x] Crear con un correo repetido falla con "Ya existe una cuenta con ese correo" y no crea nada.
+- [x] Editar cambia el nombre y el rol; con la contraseña vacía la anterior sigue sirviendo. — con `p_clave: null` la clave vieja sigue dando 200; al mandar clave nueva, la vieja da 400 y la nueva 200.
+- [x] Desactivar impide iniciar sesión; reactivar lo vuelve a permitir. — desactivada da `400 User is banned`; reactivada vuelve a 200.
+- [x] Degradar o desactivar al último administrador activo falla con un mensaje claro. — `P0001` con "…al menos un administrador activo" en ambas, y la cuenta quedó intacta.
+- [x] Llamar a cualquiera de los RPC con una sesión vendedor es rechazado por la base. — `listar_usuarios`, `actualizar_usuario` y `cambiar_estado_usuario` rechazan con `P0001` sin sesión y con sesión vendedor; `es_admin()` da `false` en ambos casos. El rechazo de `listar_usuarios` exigió la migración `23_listar_usuarios_requiere_admin`, porque la inicial dejaba el listado abierto a todo `authenticated`.
+- [x] La lista muestra el chip `Inactivo` de una cuenta desactivada sin ocultarla. — el listado solo filtra cuando hay filtro activo; sin él la cuenta inactiva se ve con su chip.
+- [x] `flutter analyze` limpio y `flutter test` en 395 (388 en verde). — `No issues found`; suite en 395 con 388 verdes y las 7 fallos de SPEC 17.
+
+### Hallazgo durante la verificación
+
+El alta de cuenta no servía para entrar: GoTrue escanea `confirmation_token`,
+`recovery_token`, `email_change`, `email_change_token_current` y
+`email_change_token_new` como string no anulable y devolvía `500 unexpected_failure`
+(*"converting NULL to string is unsupported"*, visible en los `auth_logs`). De esas
+cinco, solo `email_change_token_new` no trae `default ''`. La migración
+`23_crear_usuario_tokens_vacios` (más `..._fix_regex` y `..._email_change_token_new`)
+pone cadena vacía en las cinco y arregla el escape del regex del correo, que quedó
+con doble barra y rechazaba cualquier dirección. Sin esas correcciones el criterio
+"la cuenta creada inicia sesión" no pasaba.
 
 ## 7. Decisiones
 

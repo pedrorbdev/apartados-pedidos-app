@@ -2,9 +2,20 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 
 enum RolUsuario {
-  vendedor,
-  admin;
+  vendedor('Trabajador', 'vendedor'),
+  admin('Administrador', 'admin');
 
+  const RolUsuario(this.label, this.clave);
+
+  /// La etiqueta que ve la persona en la lista y en los `RadioListTile`.
+  final String label;
+
+  /// El código que viaja a la base (`app_metadata.rol` y los RPC): `label` es
+  /// para pantallas, `clave` para datos, y no son la misma cadena.
+  final String clave;
+
+  bool get isAdmin => this == RolUsuario.admin;
+  bool get isVendedor => this == RolUsuario.vendedor;
 
   static RolUsuario desde(Object? valor) => switch (valor) {
     'admin' => RolUsuario.admin,

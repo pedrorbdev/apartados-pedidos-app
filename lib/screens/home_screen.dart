@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../data/sesion.dart';
 import '../theme/app_colors.dart';
 import '../widgets/dialogo_confirmacion.dart';
 
 /// Las cuatro pantallas de primer nivel de la app. El orden de la barra lo
 /// define `_pestanas` en el shell, no el de `homeModules`.
-enum Destino { productos, apartados, inicio, manualidades }
+enum Destino { productos, apartados, inicio, manualidades, usuarios }
 
 class HomeModule {
   final String title;
@@ -44,6 +45,22 @@ const homeModules = <HomeModule>[
     destino: Destino.apartados,
   ),
 ];
+
+List<HomeModule> _obtenerModulos() {
+  final esAdmin = rolUsuarioActual().isAdmin;
+  final lista = List<HomeModule>.from(homeModules);
+  if (esAdmin) {
+    lista.add(
+      const HomeModule(
+        title: 'Usuarios',
+        subtitle: 'Crear y administrar cuentas',
+        icon: Icons.manage_accounts,
+        destino: Destino.usuarios,
+      ),
+    );
+  }
+  return lista;
+}
 
 /// El tab de Inicio de la barra. Sus tarjetas ya no empujan rutas: cambian de
 /// tab, así que un módulo no se alcanza por dos caminos distintos.
@@ -102,10 +119,10 @@ class HomeScreen extends StatelessWidget {
       ),
       body: ListView.separated(
         padding: const EdgeInsets.all(16),
-        itemCount: homeModules.length,
+        itemCount: _obtenerModulos().length,
         separatorBuilder: (context, index) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
-          final module = homeModules[index];
+          final module = _obtenerModulos()[index];
           return _ModuleCard(
             module: module,
             onTap: () => onIrAModulo(module.destino),
