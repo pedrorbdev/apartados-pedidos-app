@@ -5,7 +5,8 @@ import '../theme/app_colors.dart';
 import '../widgets/dialogo_confirmacion.dart';
 
 /// Las cuatro pantallas de primer nivel de la app. El orden de la barra lo
-/// define `_pestanas` en el shell, no el de `homeModules`.
+/// define `barraPestanas` en `widgets/barra_inferior.dart`, no el de
+/// `homeModules`.
 enum Destino { productos, apartados, inicio, manualidades, usuarios }
 
 class HomeModule {

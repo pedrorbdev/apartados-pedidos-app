@@ -6377,12 +6377,19 @@ void main() {
 
       // La barra sigue con sus cuatro ítems: Usuarios entró por una ruta,
       // no por un quinto tab. `skipOffstage: false` porque la ruta anterior
-      // queda debajo de la nueva.
-      final barra = tester.widget<BottomNavigationBar>(
+      // queda debajo de la nueva; con Usuarios encima hay dos barra en el
+      // árbol —la del shell, que va primero en el recorrido porque su ruta
+      // está abajo, y la que el Scaffold de UsuariosScreen lleva para poder
+      // saltar a otro módulo—. Ninguna de las dos agrega un quinto ítem, y
+      // las dos siguen marcando Inicio.
+      final barras = tester.widgetList<BottomNavigationBar>(
         find.byType(BottomNavigationBar, skipOffstage: false),
       );
-      expect(barra.items, hasLength(4));
-      expect(barra.currentIndex, 0);
+      expect(barras, hasLength(2));
+      expect(barras.first.items, hasLength(4));
+      expect(barras.first.currentIndex, 0);
+      expect(barras.last.items, hasLength(4));
+      expect(barras.last.currentIndex, 0);
 
       // Atrás cierra la pantalla y deja el shell donde estaba.
       await tester.pageBack();

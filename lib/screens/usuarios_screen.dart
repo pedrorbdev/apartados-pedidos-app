@@ -5,6 +5,7 @@ import '../data/usuarios_repository.dart';
 import '../models/cuenta_usuario.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/barra_inferior.dart';
 import '../widgets/estado_supabase.dart';
 import '../widgets/filtro_lista.dart';
 
@@ -12,11 +13,21 @@ import 'nuevo_usuario_screen.dart';
 import 'usuario_detalle_screen.dart';
 
 class UsuariosScreen extends StatefulWidget {
-  const UsuariosScreen({super.key, required this.repositorio});
+  const UsuariosScreen({
+    super.key,
+    required this.repositorio,
+    this.indiceActual = 0,
+  });
 
   /// SPEC 23: la lista no sabe de dónde vienen los usuarios. El shell (o la
   /// prueba) le pasa la fuente, igual que en los otros módulos.
   final UsuariosRepository repositorio;
+
+  /// Cuál de los cuatro tabs del shell estaba activo cuando esta pantalla se
+  /// empujó encima: su barra lo marca como activo, porque Usuarios no es un
+  /// quinto destino (SPEC 23 §4). 0 —Inicio— cuando corre suelta, que es lo
+  /// que hacen las pruebas.
+  final int indiceActual;
 
   @override
   State<UsuariosScreen> createState() => _UsuariosScreenState();
@@ -117,6 +128,18 @@ class _UsuariosScreenState extends State<UsuariosScreen> {
     await _cargar();
   }
 
+  /// Tocar un tab cierra Usuarios y deja el índice elegido como resultado de
+  /// la ruta: el shell es el dueño del tab y aplica el cambio al cerrar, para
+  /// que esta pantalla —que solo es huésped— no le pise el estado. Con la
+  /// pantalla suelta, sin shell atrás, no hay dónde volver y el toque no hace
+  /// nada.
+  void _salirConIndice(int indice) {
+    if (!Navigator.canPop(context)) {
+      return;
+    }
+    Navigator.pop(context, indice);
+  }
+
   @override
   Widget build(BuildContext context) {
     _filtro.refiltrar();
@@ -166,6 +189,14 @@ class _UsuariosScreenState extends State<UsuariosScreen> {
         tooltip: 'Nuevo usuario',
         icon: const Icon(Icons.person_add),
         label: const Text('Nuevo usuario'),
+      ),
+      // La copia de la barra del shell: esta pantalla se empuja encima y tapa
+      // la de abajo, así que sin la suya no hay forma de saltar a otro módulo
+      // sin volver atrás primero. Al toque se cierra devolviendo el índice
+      // elegido, y el shell —dueño del tab— aplica el cambio.
+      bottomNavigationBar: BarraInferior(
+        indiceActual: widget.indiceActual,
+        onSeleccionarIndice: _salirConIndice,
       ),
     );
   }
