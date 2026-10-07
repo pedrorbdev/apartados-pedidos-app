@@ -96,16 +96,45 @@ class _NuevoUsuarioScreenState extends State<NuevoUsuarioScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              if (_error != null)
+              // El error con el ícono al lado y el contenedor redondeado del
+              // login: un fondo plano con texto carmesí no decía "esto se
+              // rompió". Vive al inicio del `ListView` para que se vea sin
+              // bajar hasta el botón.
+              if (_error != null) ...[
                 Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(12),
-                  color: AppColors.alert.withValues(alpha: 0.1),
-                  child: Text(
-                    _error!,
-                    style: const TextStyle(color: AppColors.alert),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 14,
+                    horizontal: 16,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.alert.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppColors.alert.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.error_outline,
+                        color: AppColors.alert,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _error!,
+                          style: const TextStyle(
+                            color: AppColors.alert,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+                const SizedBox(height: 16),
+              ],
               TextFormField(
                 controller: _nombre,
                 decoration: decoracionCampo('Nombre', Icons.person, reservaError: true),
@@ -148,7 +177,14 @@ class _NuevoUsuarioScreenState extends State<NuevoUsuarioScreen> {
                 },
               ),
               const SizedBox(height: 16),
-              const Text('Rol', style: TextStyle(fontWeight: FontWeight.w600)),
+              const Text(
+                'Rol',
+                style: TextStyle(
+                  color: AppColors.text,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 16,
+                ),
+              ),
               // Desde Flutter 3.32 `groupValue`/`onChanged` viven en el grupo y
               // los `RadioListTile` solo declaran su `value`: sin el ancestro el
               // análisis acusa `deprecated_member_use`.
@@ -169,9 +205,17 @@ class _NuevoUsuarioScreenState extends State<NuevoUsuarioScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-              FilledButton(
+              FilledButton.icon(
                 onPressed: _guardando ? null : _guardar,
-                child: const Text('Guardar'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+                icon: const Icon(Icons.save_outlined),
+                // El texto es `'Guardar'` a secas y no "Guardar cambios": las
+                // pruebas lo buscan así y esta pantalla crea, no edita.
+                label: const Text('Guardar'),
               ),
             ],
           ),
