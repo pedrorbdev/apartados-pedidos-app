@@ -8,13 +8,8 @@ import '../widgets/ruta_imagen.dart';
 import 'manualidad_mapeo.dart';
 import 'manualidades_repository.dart';
 
-/// La fuente real del módulo Pedidos de Manualidades (SPEC 20). Habla con las
-/// tablas `manualidades`, `productos_manualidades` y `abonos_manualidades`, y
-/// sube las imágenes de referencia al bucket `manualidades`.
-///
-/// `dart:io` sí puede tocar este archivo: el build web nunca lo compila porque
-/// `main.dart` es el único que construye este repositorio y `dart:io` no llega
-/// a los stubs de imagen ([ImagenMiniatura](imagen_miniatura.dart)).
+
+
 class ManualidadesSupabaseRepository implements ManualidadesRepository {
   const ManualidadesSupabaseRepository({required this.cliente});
 
@@ -23,7 +18,11 @@ class ManualidadesSupabaseRepository implements ManualidadesRepository {
   static const String _manualidades = 'manualidades';
   static const String _productos = 'productos_manualidades';
   static const String _abonos = 'abonos_manualidades';
-  static const String _bucket = 'manualidades';
+
+  /// El bucket **es** el prefijo que [esRutaDeObjeto] reconoce, así que uno solo
+  /// de los dos puede mentir: si se cambiaran por separado, la app firmaría
+  /// rutas de un bucket y subiría a otro.
+  static const String _bucket = prefijoImagenesManualidad;
 
   static final Random _rnd = Random();
 
@@ -41,25 +40,31 @@ class ManualidadesSupabaseRepository implements ManualidadesRepository {
   @override
   Future<Manualidad> crear(Manualidad manualidad) async {
     _verificarTopeDeImagenes(manualidad.imagenes);
+    final rutas = _rutasDeObjeto(manualidad.imagenes);
     final fila = await cliente
         .from(_manualidades)
-        .insert(filaDesdeManualidad(manualidad))
+        .insert(filaDesdeManualidad(manualidad.copyWith(imagenes: rutas)))
         .select(selectConHijos)
         .single();
-    return _guardar(manualidadDesdeFila(fila), manualidad);
+    return _guardar(manualidadDesdeFila(fila), manualidad, rutas);
   }
 
   @override
   Future<Manualidad> actualizar(Manualidad manualidad) async {
     _verificarTopeDeImagenes(manualidad.imagenes);
     final imagenesPrevias = await _imagenesGuardadas(manualidad.id);
+    final rutas = _rutasDeObjeto(manualidad.imagenes);
     final fila = await cliente
         .from(_manualidades)
-        .update(filaDesdeManualidad(manualidad))
+        .update(filaDesdeManualidad(manualidad.copyWith(imagenes: rutas)))
         .eq('id', manualidad.id)
         .select(selectConHijos)
         .single();
-    final guardada = await _guardar(manualidadDesdeFila(fila), manualidad);
+    final guardada = await _guardar(
+      manualidadDesdeFila(fila),
+      manualidad,
+      rutas,
+    );
     // Después de que la fila quedó escrita: si la escritura falla, la foto sigue
     // en la fila y borrarla dejaría un trabajo con una imagen que no se ve.
     await _borrarImagenesHuerfanas(imagenesPrevias, guardada.imagenes);
@@ -76,15 +81,22 @@ class ManualidadesSupabaseRepository implements ManualidadesRepository {
   /// ya había —en una edición, los viejos— y en un alta no trae ninguno. Todo eso
   /// sale del modelo del formulario: es lo que se acaba de guardar. El `id` sale
   /// de la base.
+  ///
+  /// [rutasDeImagen] es lo que ya fue escrito en la columna, y [delFormulario] es
+  /// el modelo tal como lo armó el formulario, con las rutas de la caché. Los dos
+  /// van por separado porque son las dos mitades de lo mismo: la primera dice qué
+  /// hay en el bucket —o debería haber— y la segunda dónde está el archivo para
+  /// subirlo.
   Future<Manualidad> _guardar(
     Manualidad desdeLaFila,
     Manualidad delFormulario,
+    List<String>? rutasDeImagen,
   ) async {
-    final subidas = await _subirImagenes(delFormulario.imagenes);
+    await _subirImagenes(delFormulario.imagenes, rutasDeImagen);
     final guardado = desdeLaFila.copyWith(
       productos: List.unmodifiable(delFormulario.productos ?? const []),
       abonos: List.unmodifiable(delFormulario.abonos),
-      imagenes: subidas,
+      imagenes: rutasDeImagen,
     );
     await cliente.from(_productos).delete().eq('manualidad_id', guardado.id);
     await cliente.from(_abonos).delete().eq('manualidad_id', guardado.id);
@@ -96,50 +108,47 @@ class ManualidadesSupabaseRepository implements ManualidadesRepository {
     if (abonos.isNotEmpty) {
       await cliente.from(_abonos).insert(abonos);
     }
-    // La fila se escribe dos veces: la primera sin imágenes fiables y esta con la
-    // lista definitiva de URLs. Es un viaje extra y compra dos cosas: que el
-    // `select` que devuelve la fila no compita con las subidas por el mismo
-    // `await`, y que la columna quede con la lista final aunque una subida falle.
-    await _actualizarImagenes(guardado);
     return guardado;
   }
 
-  /// Sube solo lo local. Una entrada que ya es URL se queda como está: son fotos
-  /// de una edición anterior que ya están en el bucket.
+  /// El nombre del objeto que le toca a cada entrada, en el mismo orden.
   ///
-  /// Devuelve `null` —no una lista vacía— cuando no queda ninguna foto, porque
-  /// `null` es la forma canónica de "sin imágenes de referencia" en la base y el
-  /// `CHECK` de la columna rechaza `{}`.
-  Future<List<String>?> _subirImagenes(List<String>? rutas) async {
-    _verificarTopeDeImagenes(rutas);
+  /// Una entrada ya subida se queda con su ruta: son fotos de una edición
+  /// anterior que ya están en el bucket y volver a subirlas las borraría.
+  /// Cualquier otra —la foto recién capturada— recibe un nombre nuevo.
+  ///
+  /// Se calcula **antes** de la primera escritura a propósito: la fila se escribe
+  /// una sola vez con la lista definitiva y no hace falta el `PATCH` que SPEC 20
+  /// pagaba para dejar las URLs finales. Si la subida de una foto falla, la fila
+  /// queda apuntando a un objeto que no está, que se ve como un trabajo sin foto y
+  /// no como un trabajo a medias.
+  List<String>? _rutasDeObjeto(List<String>? rutas) {
     if (rutas == null || rutas.isEmpty) return null;
-    final api = cliente.storage.from(_bucket);
-    final resultado = <String>[];
-    for (final ruta in rutas) {
-      if (esRutaRemota(ruta)) {
-        resultado.add(ruta);
-        continue;
-      }
-      final path = _rutaDeObjeto(ruta);
-      await api.uploadBinary(
-        path,
-        await File(ruta).readAsBytes(),
-        fileOptions: FileOptions(
-          contentType: _mimeDe(ruta),
-          upsert: false,
-        ),
-      );
-      resultado.add(api.getPublicUrl(path));
-    }
-    return List.unmodifiable(resultado);
+    return List.unmodifiable(
+      rutas.map((ruta) => esRutaDeObjeto(ruta) ? ruta : _rutaDeObjeto(ruta)),
+    );
   }
 
-  /// El `PATCH` de la columna con la lista final de URLs.
-  Future<void> _actualizarImagenes(Manualidad manualidad) async {
-    await cliente
-        .from(_manualidades)
-        .update({'imagenes': imagenesCanonicas(manualidad.imagenes)})
-        .eq('id', manualidad.id);
+  /// Sube lo local. Una entrada ya subida se queda con su ruta, sin volver al
+  /// bucket: son fotos de una edición anterior.
+  ///
+  /// [rutas] y [destinos] van en el mismo orden y la misma longitud porque los dos
+  /// salen de [_rutasDeObjeto]: lo que sube es lo que ya está escrito en la fila.
+  Future<void> _subirImagenes(
+    List<String>? rutas,
+    List<String>? destinos,
+  ) async {
+    if (rutas == null || destinos == null) return;
+    final api = cliente.storage.from(_bucket);
+    for (var i = 0; i < rutas.length; i++) {
+      final ruta = rutas[i];
+      if (esRutaDeObjeto(ruta)) continue;
+      await api.uploadBinary(
+        destinos[i],
+        await File(ruta).readAsBytes(),
+        fileOptions: FileOptions(contentType: _mimeDe(ruta), upsert: false),
+      );
+    }
   }
 
   Future<List<String>> _imagenesGuardadas(String id) async {
@@ -153,18 +162,16 @@ class ManualidadesSupabaseRepository implements ManualidadesRepository {
 
   /// Quitar una foto y guardar no puede dejar el objeto en el bucket: sin esto el
   /// bucket crecería sin límite. Es la diferencia entre lo que había y lo que
-  /// quedó.
+  /// quedó, y las dos listas ya son rutas —la columna las guarda—, así que la
+  /// huérfana es una resta y nada más.
   Future<void> _borrarImagenesHuerfanas(
     List<String> anteriores,
     List<String>? nuevas,
   ) async {
     final nuevasSet = nuevas?.toSet() ?? const <String>{};
-    final aBorrar = <String>[];
-    for (final url in anteriores) {
-      if (nuevasSet.contains(url)) continue;
-      final path = _rutaDeObjetoDeUrl(url);
-      if (path != null) aBorrar.add(path);
-    }
+    final aBorrar = anteriores
+        .where((ruta) => !nuevasSet.contains(ruta))
+        .toList();
     if (aBorrar.isEmpty) return;
     await cliente.storage.from(_bucket).remove(aBorrar);
   }
@@ -196,22 +203,18 @@ class ManualidadesSupabaseRepository implements ManualidadesRepository {
   /// formulario manda `id: ''` y `gen_random_uuid()` responde después del insert,
   /// así que una ruta con el id solo se podría armar en un segundo viaje. Con una
   /// ruta aleatoria, subir y guardar son independientes.
+  ///
+  /// Y no lleva ninguna otra cosa: es un nombre, no un resultado. Se conoce antes
+  /// de subir el archivo, que es lo que permite escribir la fila una sola vez
+  /// (SPEC 22 §6.4).
   String _rutaDeObjeto(String ruta) {
     final extension = _extension(ruta).replaceAll(RegExp('[^a-z0-9]'), '');
     final sufijo = extension.isEmpty ? 'jpg' : extension;
-    final aleatorio = _rnd.nextInt(0x100000000).toRadixString(16).padLeft(8, '0');
+    final aleatorio = _rnd
+        .nextInt(0x100000000)
+        .toRadixString(16)
+        .padLeft(8, '0');
     return '$_bucket/${DateTime.now().microsecondsSinceEpoch}-$aleatorio.$sufijo';
-  }
-
-  /// La inversa de [getPublicUrl]: la ruta del objeto es lo que va detrás de
-  /// `/object/public/`, y ya incluye el bucket. `null` cuando la URL no parece
-  /// del bucket —mejor no borrar nada que borrar el objeto equivocado—.
-  String? _rutaDeObjetoDeUrl(String url) {
-    const marca = '/object/public/';
-    final indice = url.indexOf(marca);
-    if (indice < 0) return null;
-    final path = url.substring(indice + marca.length);
-    return path.startsWith('$_bucket/') ? path : null;
   }
 
   String _extension(String ruta) {

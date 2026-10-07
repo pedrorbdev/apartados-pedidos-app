@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../data/usuario_demo.dart';
+import '../data/sesion.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
 import '../widgets/confirmar_salida.dart';
@@ -161,7 +161,7 @@ class _NuevoPedidoProductoScreenState extends State<NuevoPedidoProductoScreen>
       telefono: _telefonoController.text.trim(),
       producto: _productoController.text.trim(),
       fechaSolicitada: _fechaSolicitada,
-      usuarioCreador: usuarioDemo,
+      usuarioCreador: nombreUsuarioActual(),
       estado: EstadoPedido.pendiente,
       costo: parseMonto(_costoController.text),
       anticipo: parseMonto(_anticipoController.text),

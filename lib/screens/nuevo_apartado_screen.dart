@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/decoracion_campo.dart';
 
-import '../data/usuario_demo.dart';
+import '../data/sesion.dart';
 import '../models/abono.dart';
 import '../models/apartado.dart';
 import '../models/producto_apartado.dart';
@@ -205,7 +205,7 @@ class _NuevoApartadoScreenState extends State<NuevoApartadoScreen>
     final apartado = Apartado(
       id: '',
       cliente: _clienteController.text.trim(),
-      creadoPor: usuarioDemo,
+      creadoPor: nombreUsuarioActual(),
       fechaCreacion: DateTime.now(),
       vencimiento: _vencimiento,
       telefono: _telefonoController.text.trim(),

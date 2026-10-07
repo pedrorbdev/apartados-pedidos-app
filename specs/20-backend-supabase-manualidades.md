@@ -1005,5 +1005,9 @@ Con el módulo 2 el archivo lleva tres fuentes controladas y tres textos: "los p
 
 - `README.md`: la tabla "Dónde viven los datos" pasa a decir que los tres módulos leen y escriben de verdad; la línea "De las directrices de backend falta … la carga de imágenes a Storage" se acorta porque Storage ya no falta (sigue faltando Auth, `pg_cron` y las **firmas** de las imágenes); y **la línea 69, "Opcionales: imágenes de referencia (varias, desde la galería o la cámara)", pasa a decir hasta tres**, porque es el tercer lugar donde vive el tope (ver 13) y hoy no dice ningún número. La sección 2 de Manualidades se revisa contra el código, que es el que manda.
 - `AGENTS.md`: la tabla de estado (Manualidades pasa a Supabase), la lista de archivos de `lib/data/` (`manualidad_mapeo.dart`, `manualidades_repository.dart`, `manualidades_supabase_repository.dart`), la de `lib/widgets/` (`ruta_imagen.dart`), la sección de imágenes —que hoy dice "Nada se sube — Storage viene después" y deja de ser cierto, y que además no menciona el tope de tres—, el `que` de `LecturaFallida` con su tercer valor, el conteo de tests y el estado del filtro colapsable de la lista de pedidos, que es un tema abierto de SPEC 17 y no de este spec.
-## Correcci�n
+## Correcci�n
 Este spec fue corregido por SPEC 21 para ajustar los tests de estado de red manualidades a un doble de repositorio sin HTTP/SupabaseClient y cubrir requisitos del repositorio de manualidades.
+
+## Nota — SPEC 22 (2026-10-06)
+
+La fila **El bucket es público y las fotos quedan expuestas** de §12 quedó cerrada: SPEC 22 privó el bucket y las fotos se sirven firmadas (`createSignedUrl`). El riesgo no debe leerse dos veces como abierto. La verificación está en SPEC 22 §8 y §9.

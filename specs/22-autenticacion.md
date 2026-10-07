@@ -500,7 +500,7 @@ y lo mismo con `insert`. Con `service_role` (el default del MCP) todo pasa siemp
 
 ## 9. Pruebas
 
-**Línea base después de SPEC 21: 362 pruebas, 355 pasan, 7 fallan** (las de SPEC 17, que este spec no toca). Este spec suma **13**, todas nuevas, y no arregla ninguna de las 7: el resultado esperado es **375 pruebas, 368 pasan, 7 fallan** — las mismas siete.
+**Línea base después de SPEC 21: 362 pruebas, 355 pasan, 7 fallan** (las de SPEC 17, que este spec no toca). Este spec suma **18**, todas nuevas, y no arregla ninguna de las 7: el resultado esperado es **380 pruebas, 373 pasan, 7 fallan** — las mismas siete.
 
 ### 9.1 `test/sesion_test.dart` (nuevo, 4 tests)
 
@@ -548,7 +548,7 @@ Igual que en SPEC 20 §13, y por la misma razón: `flutter test` con los dos `--
 
 ## 10. Criterios de aceptación
 
-1. `flutter test` da **375 pruebas, 368 pasan, 7 fallan**, y las 7 que fallan son exactamente las de la tabla de `AGENTS.md` (`fluidez` ×5, `lista de pedidos` ×2). Ninguna prueba de este spec está en la lista.
+1. `flutter test` da **380 pruebas, 373 pasan, 7 fallan**, y las 7 que fallan son exactamente las de la tabla de `AGENTS.md` (`fluidez` ×5, `lista de pedidos` ×2). Ninguna prueba de este spec está en la lista.
 2. `dart analyze lib test` no reporta nada.
 3. Sin sesión, la app muestra el login y **no** hay un solo viaje a `/rest/v1/` ni a Storage: se comprueba en la red del teléfono, o en la primera prueba de 9.2, que no construye el shell.
 4. Con la cuenta de 7.1, `Entrar` deja pasar al shell con los cuatro módulos cargando de verdad.
@@ -586,6 +586,7 @@ Igual que en SPEC 20 §13, y por la misma razón: `flutter test` con los dos `--
 | Riesgo | Mitigación |
 |---|---|
 | **El bucket queda privado y las fotos existentes dejan de pintarse** | El orden de 13 pone la migración de `imagenes` (7.3) **antes** de `privar_bucket`, y el criterio 8 exige el `count` en `0` antes de lanzar. Al revés se rompe: una URL pública deja de servir en cuanto el bucket es privado, así que las filas sin migrar se quedan sin foto antes de que exista la app que las sepa firmar. |
+| Una URL pública vieja sigue devolviendo `200` por caché del CDN | Es el TTL propio del CDN de Supabase, ajeno al bucket privado: una URL ya vista responde `200` hasta que expira, y `?cb=1` en esa misma ruta da `400`, porque el objeto ya no es público. El criterio 7 se comprueba con una ruta nunca pedida o con un query que desactive la caché; un `200` viejo **no** significa que el bucket siga abierto. La app nueva jamás pide esas URLs —las trata como local-heredadas y el `errorBuilder` muestra la foto como inexistente—, así que no hay síntoma en pantalla. |
 | `createSignedUrl` devuelve 401 porque la sesión caducó con la app abierta | Se ve como una foto que no carga, por el `errorBuilder`. Es el único síntoma honesto. La sesión dura una hora por defecto en GoTrue y el cliente la refresca solo; si aparece en la prueba manual, es un tema de expiración del refresh token, no de este spec. |
 | **El endurecimiento de RLS rompe una escritura que hoy funciona** | Las ocho tablas se verifican con `set role anon` (8), y el alta manual de 9.6 hace un alta de verdad con sesión. Un `permission denied` en producción sería el RLS, y el mensaje de la app nunca lo nombra. |
 | La migración de `imagenes` deja alguna ruta mal convertida | La segunda consulta de 7.3 tiene que dar cero filas, y el criterio 8 lo exige antes de lanzar. Una fila mal convertida se ve como un trabajo sin foto, no como una caída. |

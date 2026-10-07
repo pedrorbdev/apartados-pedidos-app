@@ -27,9 +27,27 @@ SupabaseClient? get clienteSupabase =>
 
 /// Prepara el cliente de Supabase una sola vez.
 ///
-/// Auth no entra en este spec, así que la sesión no se persiste y no se observa
-/// el deep link: con eso la app no necesita `SharedPreferences` ni el
-/// `intent-filter` del callback de Auth todavía.
+/// SPEC 22 §4.4. Las dos opciones de Auth que se encienden acá son las que
+/// pueden encenderse sin escribirle nada a la app todavía:
+///
+/// - **`persistSession: true`** es lo que hace que la sesión sobreviva al cierre
+///   de la app. Sin esto hay que escribir la contraseña en cada arranque, que es
+///   una molestia diaria en una app que se usa en un mostrador. Es también lo que
+///   mete `shared_preferences` como dependencia: es el almacenamiento que usa
+///   `persistSession`, y por eso es la única dependencia que este spec suma.
+/// - **`detectSessionInUri: true`** es lo que hace que un enlace de correo —un
+///   `supabase://` o un enlace de la app— pueda abrir la sesión. Este spec **no
+///   manda ningún correo** (no hay recuperación de contraseña), así que el deep
+///   link hoy no llega a usarse. Se enciende igual porque es lo que deja el
+///   camino abierto sin costo, y apagado es un segundo viaje de configuración la
+///   próxima vez.
+///
+/// El `intent-filter` del callback **no** va en `AndroidManifest.xml`, y es a
+/// propósito: sin recuperación ni verificación no hay ningún enlace que deba
+/// volver a la app, y un intent-filter sin un esquema registrado abre la app
+/// desde el navegador con parámetros que nadie maneja. Cuando entren la
+/// recuperación de contraseña hay que agregarlo con el esquema que se registre en
+/// Supabase; ahí `detectSessionInUri` ya está pagado.
 ///
 /// No se consulta `Supabase.instance.isInitialized` para evitar repetir el
 /// trabajo: ese getter tiene `assert(_instance._isInitialized)` adentro, así que
@@ -43,8 +61,8 @@ Future<void> inicializarSupabase() async {
     url: _url,
     publishableKey: _llave,
     authOptions: const FlutterAuthClientOptions(
-      persistSession: false,
-      detectSessionInUri: false,
+      persistSession: true,
+      detectSessionInUri: true,
     ),
   );
 }

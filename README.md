@@ -12,10 +12,10 @@ Estado de implementación a hoy:
 | Módulo | Dónde viven los datos |
 |---|---|
 | Pedidos de Productos | Supabase: lee y escribe de verdad |
-| Pedidos de Manualidades | Listas en memoria, es la fase siguiente |
+| Pedidos de Manualidades | Supabase: lee y escribe de verdad |
 | Apartados | Supabase: lee y escribe de verdad |
 
-De las directrices de backend de más abajo falta: autenticación con `auth.uid()` en la auditoría, `pg_cron` y la carga de imágenes a Storage. El historial y los estados derivados ya funcionan en los tres módulos.
+De las directrices de backend de más abajo falta: `pg_cron`. El historial y los estados derivados ya funcionan en los tres módulos. La auditoría de quién registra cada alta ya se captura del usuario con sesión (`usuario_creador`), y las imágenes de manualidades se suben a un bucket privado y se sirven con URLs firmadas.
 
 ## Paleta de Colores
 
@@ -133,6 +133,8 @@ Requisitos previos:
 
 1. **Las credenciales de Supabase.** El módulo de Pedidos de Productos lee y escribe contra la base, y la URL con la clave se compilan dentro de la app: son constantes de compilación, no hay forma de ponerlas o cambiarlas después de instalar el APK. Viven en un archivo `.env` en la raíz del repo (ignorado por git) con dos líneas: `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY`. Tanto `tool\run.ps1` (levanta la app) como `tool\build_apk.ps1` las leen de ahí y se detienen con un mensaje claro si falta alguna, porque las dos hacen falta siempre. La app tampoco arranca sin ellas: es preferible a que abra y parezca que guardó lo que en realidad se quedó en memoria.
 2. **La carpeta del proyecto no puede tener acentos ni tildes.** El paso que compila el código a nativo (`gen_snapshot`) no es capaz de leer rutas con caracteres no ASCII y el build falla con `Unable to read file: ...app.dill`, aunque el archivo exista. Es un problema de Windows, no del proyecto: ocurre con la codificación ANSI 1252 del sistema. Por eso el proyecto debe vivir en una ruta como `C:\src\apartados-pedidos-app` y no en una carpeta de usuario con tilde. Si el script detecta una ruta con acentos, se detiene y avisa en vez de producir un error incomprensible a mitad de la compilación.
+
+La sesión se guarda en el teléfono (`persistSession`): al cerrar la app y reabrirla se vuelve a entrar sin volver a pedir la contraseña. En una tablet compartida eso significa que quien la tenga en la mano entra como el último usuario que inició sesión; la salida es "Cerrar sesión" desde Inicio, que pide confirmación antes de volver al login.
 
 Por qué el script es obligatorio: `flutter build apk --release` incluye las tres arquitecturas de CPU (arm64-v8a, armeabi-v7a y x86_64) en un solo archivo. Como el 98% del APK son esas bibliotecas nativas, un teléfono real solo usa una de ellas y las otras dos son peso muerto. Compilar solo para `android-arm64` baja el APK de unos 50 MB a unos 17 MB sin tocar una línea de código de la app.
 

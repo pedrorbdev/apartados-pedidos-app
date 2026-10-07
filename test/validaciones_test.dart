@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pedidos_apartados_app/data/mock_apartados.dart';
 import 'package:pedidos_apartados_app/data/mock_manualidades.dart';
 import 'package:pedidos_apartados_app/data/mock_pedidos_productos.dart';
+import 'package:pedidos_apartados_app/data/sesion.dart';
 import 'package:pedidos_apartados_app/data/usuario_demo.dart';
 import 'package:pedidos_apartados_app/models/abono.dart';
 import 'package:pedidos_apartados_app/models/apartado.dart';
@@ -37,6 +38,7 @@ import 'package:pedidos_apartados_app/theme/app_colors.dart';
 import 'package:pedidos_apartados_app/theme/app_theme.dart';
 import 'package:pedidos_apartados_app/widgets/control_imagenes.dart';
 import 'package:pedidos_apartados_app/widgets/validacion_pedido.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 final pedidoConSaldo = mockPedidosProductos.firstWhere(
   (p) => (p.topeAbono ?? 0) > 0,
@@ -413,18 +415,16 @@ Future<_Conteo> _midir(WidgetTester tester, Future<void> Function() accion) asyn
   } finally {
     debugOnRebuildDirtyWidget = hookOriginal;
   }
-  // ignore: avoid_print
   final top = porNombre.entries.toList()
     ..sort((a, b) => b.value.compareTo(a.value));
-  print(
-    'MEDIDA total=$total ' +
-        top.where((e) => e.value >= 5).map((e) => '${e.key}=${e.value}').join(' ') +
-        ' | ' +
-        top
-            .map((e) => '${e.key}=${e.value}')
-            .where((s) => s.contains('Card') || s.contains('Resumen') || s.contains('Abono') || s.contains('Producto') || s.contains('Screen'))
-            .join(' '),
-  );
+  final frecuentes =
+      top.where((e) => e.value >= 5).map((e) => '${e.key}=${e.value}').join(' ');
+  final nombresClave = top
+      .map((e) => '${e.key}=${e.value}')
+      .where((s) => s.contains('Card') || s.contains('Resumen') || s.contains('Abono') || s.contains('Producto') || s.contains('Screen'))
+      .join(' ');
+  // ignore: avoid_print
+  print('MEDIDA total=$total $frecuentes | $nombresClave');
   return _Conteo(total, porNombre, claves);
 }
 
@@ -1956,6 +1956,28 @@ void main() {
       expect(resultado?.productos.first.costo, 500);
       expect(resultado?.productos.first.nota, 'Vidrio');
       expect(resultado?.fechaCreacion.isAfter(DateTime(2020)), isTrue);
+    });
+
+    testWidgets('el alta registra el nombre de la sesión, no la constante', (
+      tester,
+    ) async {
+      usuarioDePrueba = User.fromJson({
+        'id': 'u-1',
+        'email': 'nadia@pedidos.local',
+        'user_metadata': {'nombre': 'Nadia Cruz'},
+      });
+      addTearDown(() => usuarioDePrueba = null);
+
+      final resultado = await _crearApartado(tester, (tester) async {
+        await tester.enterText(campo('Cliente'), 'Ana');
+        await tester.enterText(campo('Teléfono'), '5512345678');
+        await _tappingAgregarProductoApartado(tester, costo: '500');
+        await tester.pumpAndSettle();
+      });
+
+      // SPEC 22 §9.5: con sesión, el alta reporta a la persona real (el
+      // `user_metadata['nombre']` de la sesión), no a `usuarioDemo`.
+      expect(resultado?.creadoPor, 'Nadia Cruz');
     });
 
     testWidgets('rechaza un teléfono corto y permanece en el alta', (

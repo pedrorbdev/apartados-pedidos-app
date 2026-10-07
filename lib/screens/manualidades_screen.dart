@@ -254,13 +254,13 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
                     builder: (context) => const NuevoPedidoManualidadScreen(),
                   ),
                 );
-                if (manualidad == null || !mounted) {
+                if (manualidad == null || !context.mounted) {
                   return;
                 }
                 final guardado = await _escribir(
                   () => widget.repositorio.crear(manualidad),
                 );
-                if (!mounted || guardado == null) {
+                if (!context.mounted || guardado == null) {
                   return;
                 }
                 ScaffoldMessenger.of(context)

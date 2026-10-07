@@ -1,6 +1,7 @@
 import '../models/abono.dart';
 import '../models/manualidad.dart';
 import '../models/producto_manualidad.dart';
+import '../widgets/ruta_imagen.dart';
 
 /// Columnas de `manualidades` que hacen falta para armar el modelo.
 const String columnasManualidad =
@@ -155,13 +156,16 @@ Manualidad manualidadDesdeFila(Map<String, dynamic> fila) => Manualidad(
 /// `actualizar` dejaría el valor viejo pegado en la fila, y quitar un `anticipo`
 /// o un `fecha_cierre` tiene que borrarlo de verdad.
 ///
-/// **`imagenes` es la excepción y va siempre ausente, a propósito.** El modelo
-/// lleva en ese campo rutas de la caché del teléfono, que en la fila no pueden
-/// aparecer nunca; las URLs definitivas las escribe el `PATCH` que hace el
-/// repositorio después de subirlas (ver `imagenesCanonicas`). Omitir la clave
-/// además resuelve el resto: en el alta la columna se queda en su `NULL` de
-/// default, y en la edición un `update` sin la columna **conserva** las URLs que
-/// ya estaban, así que un fallo a mitad de camino no deja el trabajo sin fotos.
+/// **`imagenes` sí viaja, y son rutas de objeto** (SPEC 22 §6.4): la columna
+/// guarda el nombre del objeto —`manualidades/{microsegundos}-{aleatorio}.jpg`—,
+/// no una URL pública y no la ruta de la caché del teléfono. El nombre se genera
+/// **antes** de subir el archivo, así que el mapa lleva la lista definitiva y la
+/// fila se escribe **una sola vez**: ya no hace falta el `PATCH` debara que SPEC
+/// 20 pagaba para dejar las URLs finales.
+///
+/// En la edición esto tampoco deja al trabajo sin fotos a mitad de camino: el
+/// `update` lleva la columna entera, así que o se escriben todas las rutas o no
+/// se escribe ninguna.
 Map<String, dynamic> filaDesdeManualidad(Manualidad manualidad) => {
   'cliente': manualidad.cliente,
   'producto': manualidad.producto,
@@ -173,6 +177,7 @@ Map<String, dynamic> filaDesdeManualidad(Manualidad manualidad) => {
   'fecha_cierre': manualidad.fechaCierre?.toUtc().toIso8601String(),
   'anticipo': manualidad.anticipo,
   'pagado': manualidad.pagado ?? false,
+  'imagenes': imagenesCanonicas(manualidad.imagenes),
 };
 
 /// Filas hijas de un alta o una edición: los modelos `ProductoManualidad` y

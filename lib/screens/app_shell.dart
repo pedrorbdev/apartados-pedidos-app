@@ -43,11 +43,19 @@ class AppShell extends StatefulWidget {
     this.pedidosProductos = const PedidosProductosMockRepository(),
     this.apartados = const ApartadosMockRepository(),
     this.manualidades = const ManualidadesMockRepository(),
+    this.onCerrarSesion,
   });
 
   final PedidosProductosRepository pedidosProductos;
   final ApartadosRepository apartados;
   final ManualidadesRepository manualidades;
+
+  /// SPEC 22 §5.4. Se lo pasa al `HomeScreen`, que es donde está el botón.
+  ///
+  /// Opcional y no requerido: `MainApp` —la que bombean las pruebas— construye
+  /// este shell sin sesión que cerrar (5.3), y hacerlo requerido la obligaría a
+  /// cambiar. Con nulo, `HomeScreen` no pinta el botón de logout.
+  final VoidCallback? onCerrarSesion;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -74,8 +82,13 @@ class _AppShellState extends State<AppShell> {
       repositorio: widget.pedidosProductos,
     ),
     Destino.apartados => ApartadosScreen(repositorio: widget.apartados),
-    Destino.inicio => HomeScreen(onIrAModulo: _irA),
-    Destino.manualidades => ManualidadesScreen(repositorio: widget.manualidades),
+    Destino.inicio => HomeScreen(
+      onIrAModulo: _irA,
+      onCerrarSesion: widget.onCerrarSesion,
+    ),
+    Destino.manualidades => ManualidadesScreen(
+      repositorio: widget.manualidades,
+    ),
   };
 
   @override

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/decoracion_campo.dart';
 
-import '../data/usuario_demo.dart';
+import '../data/sesion.dart';
 import '../models/manualidad.dart';
 import '../models/producto_manualidad.dart';
 import '../theme/app_colors.dart';
@@ -216,7 +216,7 @@ class _NuevoPedidoManualidadScreenState
       producto: Manualidad.resumenProductos(_productos),
       fechaEntrega: _fechaEntrega,
       estado: EstadoManualidad.pendiente,
-      creadoPor: usuarioDemo,
+      creadoPor: nombreUsuarioActual(),
       createdAt: DateTime.now(),
       anticipo: _pagado ? null : parseMonto(_anticipoController.text),
       pagado: _pagado,
