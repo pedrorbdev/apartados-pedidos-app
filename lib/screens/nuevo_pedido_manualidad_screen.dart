@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/decoracion_campo.dart';
 
+import '../data/reloj.dart';
 import '../data/sesion.dart';
 import '../models/manualidad.dart';
 import '../models/producto_manualidad.dart';
@@ -61,7 +62,10 @@ class _NuevoPedidoManualidadScreenState
   @override
   void initState() {
     super.initState();
-    _fechaInicial = DateTime.now();
+    // El día que arranca el formulario es el de la zona compartida: en un
+    // dispositivo mal configurado, `DateTime.now()` abriría el picker en el
+    // día vecino y el trabajo quedaría fechado un día antes o después.
+    _fechaInicial = ahoraEnZonaBase();
     _fechaEntrega = _fechaInicial;
     _fechaController = TextEditingController(
       text: formatearFecha(_fechaEntrega),
@@ -217,7 +221,9 @@ class _NuevoPedidoManualidadScreenState
       fechaEntrega: _fechaEntrega,
       estado: EstadoManualidad.pendiente,
       creadoPor: nombreUsuarioActual(),
-      createdAt: DateTime.now(),
+      // El día de creación es el de la zona compartida; es el mismo día que
+      // viaja a la base anclado en `diaAZonaBaseIso`.
+      createdAt: ahoraEnZonaBase(),
       anticipo: _pagado ? null : parseMonto(_anticipoController.text),
       pagado: _pagado,
       imagenes: List.unmodifiable(_imagenes),

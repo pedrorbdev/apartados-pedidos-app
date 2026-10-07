@@ -147,6 +147,11 @@ void main() {
         );
         expect(cuerpoDelAlta['estado'], 'pendiente');
         expect(cuerpoDelAlta['fecha_cierre'], isNull);
+        // El día de entrega es día de calendario: viaja como la medianoche de
+        // la zona compartida (UTC-6), aunque el modelo cargue la hora en que
+        // se capturó. Antes iba la medianoche local, que en un dispositivo
+        // mal configurado caía al día vecino.
+        expect(cuerpoDelAlta['fecha_solicitada'], '2026-10-04T06:00:00.000Z');
 
         final hijos = http.peticiones[2].jsonLista!;
         expect(hijos, hasLength(2));
@@ -165,6 +170,10 @@ void main() {
         expect(guardado.id, idEnLaBase);
         expect(guardado.abonos.map((a) => a.monto).toList(), [300, 200]);
         expect(guardado.saldo, 1500);
+        // La fila trae `2026-10-04T15:00:00+00:00`: en la zona del negocio
+        // eso es el 4 de octubre a las 09:00, y el modelo se queda con el
+        // día, que es lo único que usan los estados.
+        expect(guardado.fechaSolicitada, DateTime(2026, 10, 4));
       },
     );
 

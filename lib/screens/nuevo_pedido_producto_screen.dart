@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/reloj.dart';
 import '../data/sesion.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
@@ -49,7 +50,10 @@ class _NuevoPedidoProductoScreenState extends State<NuevoPedidoProductoScreen>
   @override
   void initState() {
     super.initState();
-    _fechaInicial = DateTime.now();
+    // El día que arranca el formulario es el de la zona compartida: en un
+    // dispositivo mal configurado, `DateTime.now()` abriría el picker en el
+    // día vecino y el pedido quedaría fechado un día antes o después.
+    _fechaInicial = ahoraEnZonaBase();
     _fechaSolicitada = _fechaInicial;
     _fechaController = TextEditingController(
       text: formatearFecha(_fechaSolicitada),

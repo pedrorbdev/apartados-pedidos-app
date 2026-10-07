@@ -113,9 +113,7 @@ class Apartado {
     if (saldo <= 0) {
       return ApartadoEstado.liquidado;
     }
-    final limite =
-        DateTime(vencimiento.year, vencimiento.month, vencimiento.day);
-    if (DateTime.now().isAfter(limite)) {
+    if (esDiaAnterior(vencimiento, ahoraEnZonaBase())) {
       return ApartadoEstado.retrasado;
     }
     return ApartadoEstado.activo;
@@ -125,13 +123,15 @@ class Apartado {
 
 El getter `estado` es la "evaluación en tiempo de consulta" que pide el README para el backend, con el mismo criterio que `esPendienteVencido` de `Manualidad`. Los tres estados que la app ya pinta se conservan.
 
+La comparación es **día contra día y por el reloj de la zona compartida** (`lib/data/reloj.dart`), no contra la medianoche con `DateTime.now().isAfter(limite)`: eso marcaba `retrasado` a todo el día vencido desde las 00:00:01. Ahora el día de vencimiento entero sigue `activo` y el atraso empieza al día siguiente.
+
 ## Formulario de alta
 
 `NuevoApartadoScreen` sigue el esqueleto de `nuevo_pedido_manualidad_screen.dart`: `Form` con `canPop: popScopeCanPop` y `onPopInvokedWithResult: onPopInvoked`, mixin `ConfirmarSalida`, cierre con `popRoute`.
 
 - **AppBar:** "Nuevo Apartado".
 - **Cliente** (requerido, `TextCapitalization.words`) y **Teléfono** (requerido, `TextInputType.phone`), con los mismos helpers que los otros dos altas.
-- **Vencimiento:** `TextFormField` `readOnly` que abre `showDatePicker` con `firstDate: DateTime.now()`, precargado con `Apartado.vencimientoPorDefecto(DateTime.now())` y helper "Por defecto 2 meses desde hoy". No hay campo de fecha de creación: `fechaCreacion` es `DateTime.now()`, como en los otros dos módulos, y el usuario nunca edita una fecha de auditoría.
+- **Vencimiento:** `TextFormField` `readOnly` que abre `showDatePicker` con `firstDate: ahoraEnZonaBase()`, precargado con `Apartado.vencimientoPorDefecto(ahoraEnZonaBase())` y helper "Por defecto 2 meses desde hoy". No hay campo de fecha de creación: `fechaCreacion` es `ahoraEnZonaBase()`, como en los otros dos módulos, y el usuario nunca edita una fecha de auditoría. Los tres son el reloj de la zona compartida y no `DateTime.now()`: en un dispositivo mal configurado, el "hoy" del formulario abriría el picker en el día vecino.
 - **Bloque de productos:** título "Productos del apartado", botón "Agregar producto", tarjetas con nombre, nota y `formatearMonto(costo)`, toque para editar y `IconButton` de `Icons.delete_outline` para quitar, sin confirmación. El aviso de lista vacía replica el `ConstrainedBox(minHeight: 38)` del alta de manualidad: "Agrega al menos un producto al apartado" tras un intento de guardar, si no el texto neutro.
 - **Barra de total:** "Total del apartado", siempre numérica. No existe el estado "Sin costo definido" porque el costo del producto es obligatorio, y por lo tanto la barra no tiene copy de error: si falta un producto, el error vive en el aviso de arriba, que ya reserva su alto.
 - **Abono inicial (opcional):** `TextFormField` numérico con `_abonoKey` y helper "Ej. 500". El validador es local a la pantalla: si el campo está vacío devuelve `null`; si todavía no hay productos devuelve "Agrega un producto con su costo antes de capturar el abono"; en el resto delega en `validarAbonoContrahSaldo(valorMonto: value, saldoDisponible: _costoTotal)`, que ya formatea el mensaje con el tope. Después de cada alta, edición o baja de producto se llama `_revalidarAbono()`.
@@ -241,7 +241,7 @@ Reglas de los datos:
 - **Sí:** `total`, `totalAbonado`, `saldo`, `resumenProductos` y `estado` derivados, y `vencimiento` guardado. Es el mismo criterio de SPEC 09: un valor guardado que se recalcula en otro lado se desincroniza. `vencimiento` es la excepción, porque el usuario puede corregirlo y una regla que se puede saltar no puede vivir en un getter.
 - **Sí:** `vencimientoPorDefecto` como static del modelo y no como helper del formulario. La regla de los dos meses es del dominio, no de esta pantalla: el detalle y la spec de persistencia la van a necesitar.
 - **Sí:** el saldo se recorta en 0. El README exige saldo no negativo en pedidos; aquí el recorte es una red, porque la regla de hecho la impone `validarAbonoContrahSaldo` y el alta.
-- **Sí:** `estado` se evalúa contra `DateTime.now()`. El README descarta el `pg_cron` como única opción y acepta la evaluación en tiempo de consulta, y es el mismo criterio que `esPendienteVencido` de `Manualidad`. El efecto buscado es que `A-001` pase a Retrasado solo el 18/11/2026, sin tocar código.
+- **Sí:** `estado` se evalúa en tiempo de consulta contra el reloj de la zona compartida. El README descarta el `pg_cron` como única opción y acepta la evaluación en tiempo de consulta, y es el mismo criterio que `esPendienteVencido` de `Manualidad`. **Corregido:** la comparación original era `DateTime.now().isAfter(limite)` contra la medianoche del vencimiento, con lo que `A-001` pasaba a Retrasado el mismo 18/11/2026 a las 00:00:01; ahora se comparan días con `esDiaAnterior` y el efecto buscado es que `A-001` pase a Retrasado recién el 19/11/2026, sin tocar código.
 - **Sí:** sin switch "Pagado". El README dice que el estado no se modifica manualmente, y un abono inicial que cubre el total produce `Liquidado` por la regla: un control más que duplicaría la misma condición en otro lugar.
 - **Sí:** el abono inicial es un `Abono` con la fecha de hoy, no un `anticipo`. El README solo habla de abonos en este módulo, y por eso el campo reusa `validarAbonoContrahSaldo` y no `validarAnticipoSinSaldoNegativo`, cuyo copy habla de anticipo.
 - **Sí:** la barra de total no muestra "Sin costo definido" ni copy de error. El costo obligatorio hace inválido el primer caso, y el segundo movería el bloque de abajo: el error de producto faltante vive en el aviso, que ya reserva sus 38px con el mismo `ConstrainedBox` que el alta de manualidad.

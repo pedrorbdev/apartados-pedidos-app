@@ -1,5 +1,6 @@
 import '../models/abono.dart';
 import '../models/pedido_producto.dart';
+import 'reloj.dart';
 
 /// Columnas de `abonos_pedidos` que hacen falta para armar el modelo.
 /// `created_at` se pide solo para el desempate del orden, que hace Postgres, y
@@ -55,6 +56,10 @@ double? leerMonto(Object? valor) => valor == null
 
 /// `timestamptz` llega con offset; la app trabaja en hora local y así los
 /// mocks y la base se comparan igual.
+///
+/// Es el lector de los sellos con hora (`fecha_cierre`) y de los abonos. Las
+/// fechas de solo día —la que el usuario captura— van por [diaDeZonaBase]:
+/// ver [diaDeZonaBase] en `reloj.dart`.
 DateTime leerFecha(Object? valor) => DateTime.parse(valor! as String).toLocal();
 
 DateTime? leerFechaOpcional(Object? valor) =>
@@ -79,11 +84,15 @@ List<Abono> abonosDesdeFila(Object? filas) {
 
 /// Lo que sale de la base se pasa a local y se redondea a centavos, así el
 /// modelo es indistinguible del que arma el formulario.
+///
+/// `fecha_solicitada` es día de calendario, no instante: se lee con
+/// [diaDeZonaBase] para que el día que capturó un dispositivo lo vean igual
+/// todos, aunque su reloj esté en otra zona.
 PedidoProducto pedidoDesdeFila(Map<String, dynamic> fila) => PedidoProducto(
   id: fila['id'] as String,
   cliente: fila['cliente'] as String,
   producto: fila['producto'] as String,
-  fechaSolicitada: leerFecha(fila['fecha_solicitada']),
+  fechaSolicitada: diaDeZonaBase(fila['fecha_solicitada']),
   usuarioCreador: fila['usuario_creador'] as String,
   estado: estadoDesdeTexto(fila['estado']),
   telefono: fila['telefono'] as String?,
@@ -100,7 +109,7 @@ PedidoProducto pedidoDesdeFila(Map<String, dynamic> fila) => PedidoProducto(
 Map<String, dynamic> filaDesdePedido(PedidoProducto pedido) => {
   'cliente': pedido.cliente,
   'producto': pedido.producto,
-  'fecha_solicitada': pedido.fechaSolicitada.toUtc().toIso8601String(),
+  'fecha_solicitada': diaAZonaBaseIso(pedido.fechaSolicitada),
   'usuario_creador': pedido.usuarioCreador,
   'estado': textoDeEstado(pedido.estado),
   'telefono': pedido.telefono,

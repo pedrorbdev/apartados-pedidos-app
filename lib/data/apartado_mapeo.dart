@@ -1,6 +1,7 @@
 import '../models/abono.dart';
 import '../models/apartado.dart';
 import '../models/producto_apartado.dart';
+import 'reloj.dart';
 
 /// Columnas de `productos_apartados` que hacen falta para armar el modelo.
 /// `posicion` se lee pero no se usa para ordenar: el orden lo fija la consulta
@@ -35,6 +36,10 @@ double leerMonto(Object? valor) =>
 
 /// `timestamptz` llega con offset; la app trabaja en hora local y así los mocks
 /// y la base se comparan igual.
+///
+/// Es el lector del sello con hora (`fecha_cierre`) y de los abonos. Las dos
+/// fechas de solo día —`fecha_creacion` y `vencimiento`— van por
+/// [diaDeZonaBase]: ver `reloj.dart`.
 DateTime leerFecha(Object? valor) => DateTime.parse(valor! as String).toLocal();
 
 DateTime? leerFechaOpcional(Object? valor) =>
@@ -76,12 +81,16 @@ List<Abono> abonosDesdeFila(Object? filas) {
 ///
 /// No se mapean `total`, `totalAbonado`, `saldo`, `resumenProductos`, `estado`
 /// ni `esCerrado`: son getters y siguen derivándose en Dart con la misma lógica.
+///
+/// `fecha_creacion` y `vencimiento` son día de calendario: se leen con
+/// [diaDeZonaBase] para que el día capturado por un dispositivo lo vean todos
+/// igual, aunque su reloj esté en otra zona.
 Apartado apartadoDesdeFila(Map<String, dynamic> fila) => Apartado(
   id: fila['id'] as String,
   cliente: fila['cliente'] as String,
   creadoPor: fila['usuario_creador'] as String,
-  fechaCreacion: leerFecha(fila['fecha_creacion']),
-  vencimiento: leerFecha(fila['vencimiento']),
+  fechaCreacion: diaDeZonaBase(fila['fecha_creacion']),
+  vencimiento: diaDeZonaBase(fila['vencimiento']),
   telefono: fila['telefono'] as String,
   productos: productosDesdeFila(fila['productos_apartados']),
   abonos: abonosDesdeFila(fila['abonos_apartados']),
@@ -93,12 +102,15 @@ Apartado apartadoDesdeFila(Map<String, dynamic> fila) => Apartado(
 ///
 /// `fecha_creacion` sí viaja, y es la única columna de auditoría que se manda:
 /// es `NOT NULL` sin default, así que si no fuera en el mapa el alta fallaría.
-/// La manda el formulario (`DateTime.now()`) y no el usuario.
+/// La manda el formulario (`ahoraEnZonaBase()`) y no el usuario. Las dos
+/// fechas de solo día viajan como la medianoche de la zona canónica
+/// ([diaAZonaBaseIso]), para que el día capturado se lea igual en cualquier
+/// dispositivo.
 Map<String, dynamic> filaDesdeApartado(Apartado apartado) => {
   'cliente': apartado.cliente,
   'usuario_creador': apartado.creadoPor,
-  'fecha_creacion': apartado.fechaCreacion.toUtc().toIso8601String(),
-  'vencimiento': apartado.vencimiento.toUtc().toIso8601String(),
+  'fecha_creacion': diaAZonaBaseIso(apartado.fechaCreacion),
+  'vencimiento': diaAZonaBaseIso(apartado.vencimiento),
   'telefono': apartado.telefono,
   'fecha_cierre': apartado.fechaCierre?.toUtc().toIso8601String(),
 };

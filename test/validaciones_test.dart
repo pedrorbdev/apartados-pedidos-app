@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pedidos_apartados_app/data/mock_apartados.dart';
 import 'package:pedidos_apartados_app/data/mock_manualidades.dart';
 import 'package:pedidos_apartados_app/data/mock_pedidos_productos.dart';
+import 'package:pedidos_apartados_app/data/reloj.dart';
 import 'package:pedidos_apartados_app/data/sesion.dart';
 import 'package:pedidos_apartados_app/data/usuario_demo.dart';
 import 'package:pedidos_apartados_app/data/usuarios_repository.dart';
@@ -1103,6 +1104,100 @@ void main() {
         validarAbonoFechaNoPasada(ayer),
         'La fecha del abono no puede ser anterior a hoy',
       );
+    });
+  });
+
+  // El criterio de Retrasado: el día pedido entero sigue vigente y el atraso
+  // empieza al día siguiente, siempre por el reloj de la zona compartida y no
+  // por el del dispositivo (ver `lib/data/reloj.dart`). Antes se comparaba el
+  // instante contra la medianoche del día, así que todo el día vencido salía
+  // Retrasado desde las 00:00:01, y un apartado se atrasaba el mismo día en
+  // que vencía.
+  group('día de vencimiento', () {
+    DateTime hoyEnZonaBase() {
+      final hoy = ahoraEnZonaBase();
+      return DateTime(hoy.year, hoy.month, hoy.day);
+    }
+
+    test('un pedido para hoy sigue Pendiente durante todo hoy', () {
+      final pedido = pedidoConFecha(hoyEnZonaBase());
+      expect(pedido.esPendienteVencido, isFalse);
+      expect(pedido.estadoEfectivo, EstadoPedido.pendiente);
+    });
+
+    test('un pedido para ayer ya es Retrasado', () {
+      final ayer = hoyEnZonaBase().subtract(const Duration(days: 1));
+      final pedido = pedidoConFecha(ayer);
+      expect(pedido.esPendienteVencido, isTrue);
+      expect(pedido.estadoEfectivo, EstadoPedido.retrasado);
+    });
+
+    test('un pedido para mañana sigue Pendiente', () {
+      final manana = hoyEnZonaBase().add(const Duration(days: 1));
+      expect(pedidoConFecha(manana).estadoEfectivo, EstadoPedido.pendiente);
+    });
+
+    test('un trabajo para hoy sigue Pendiente y para ayer pasa a Retrasado', () {
+      final hoy = hoyEnZonaBase();
+      expect(
+        manualidadConFecha(hoy).estadoEfectivo,
+        EstadoManualidad.pendiente,
+      );
+      expect(
+        manualidadConFecha(
+          hoy.subtract(const Duration(days: 1)),
+        ).estadoEfectivo,
+        EstadoManualidad.retrasado,
+      );
+    });
+
+    test('un apartado vence hoy y se atrasa recién al día siguiente', () {
+      const productos = [ProductoApartado(nombre: 'Licuadora', costo: 1200)];
+      final abonos = [Abono(fecha: DateTime(2026, 9, 18), monto: 400)];
+      final hoy = hoyEnZonaBase();
+
+      Apartado conVencimiento(DateTime dia) =>
+          apartadoConProductos(productos, abonos: abonos, vencimiento: dia);
+
+      expect(conVencimiento(hoy).estado, ApartadoEstado.activo);
+      expect(
+        conVencimiento(hoy.add(const Duration(days: 1))).estado,
+        ApartadoEstado.activo,
+      );
+      expect(
+        conVencimiento(hoy.subtract(const Duration(days: 1))).estado,
+        ApartadoEstado.retrasado,
+      );
+    });
+
+    test('la zona compartida escribe y lee el mismo día en cualquier reloj', () {
+      // La medianoche del 7 de octubre en la zona del negocio es las 06:00Z:
+      // ese es el instante que viaja a la base para el día 7.
+      expect(diaAZonaBaseIso(DateTime(2026, 10, 7)), '2026-10-07T06:00:00.000Z');
+      // Un instante que en otra zona ya es del día 8 sigue siendo el día 7
+      // aquí: el que manda es el calendario del negocio.
+      expect(diaDeZonaBase('2026-10-08T00:00:00.000Z'), DateTime(2026, 10, 7));
+      // Y la vuelta es exacta: lo que se escribe se lee igual.
+      expect(
+        diaDeZonaBase(diaAZonaBaseIso(DateTime(2026, 10, 7))),
+        DateTime(2026, 10, 7),
+      );
+      // El "ahora" también sale del reloj compartido: 12:00Z son las 06:00
+      // del negocio, con el mismo día.
+      expect(
+        ahoraEnZonaBase(DateTime.utc(2026, 10, 7, 12)),
+        DateTime(2026, 10, 7, 6),
+      );
+    });
+
+    test('esDiaAnterior compara días y no instantes', () {
+      final hoy = DateTime(2026, 10, 7);
+      expect(esDiaAnterior(DateTime(2026, 10, 6, 23, 59), hoy), isTrue);
+      // El día vencido a medianoche en punto no está vencido: lo está al día
+      // siguiente, aunque sea a las 00:00:00.
+      expect(esDiaAnterior(DateTime(2026, 10, 7, 0, 0), hoy), isFalse);
+      expect(esDiaAnterior(DateTime(2026, 10, 7, 23, 59), hoy), isFalse);
+      expect(esDiaAnterior(DateTime(2026, 10, 8), hoy), isFalse);
     });
   });
 

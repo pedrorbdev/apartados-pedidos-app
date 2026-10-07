@@ -2,6 +2,7 @@ import '../models/abono.dart';
 import '../models/manualidad.dart';
 import '../models/producto_manualidad.dart';
 import '../widgets/ruta_imagen.dart';
+import 'reloj.dart';
 
 /// Columnas de `manualidades` que hacen falta para armar el modelo.
 const String columnasManualidad =
@@ -77,6 +78,10 @@ double? leerMontoOpcional(Object? valor) =>
 
 /// `timestamptz` llega con offset; la app trabaja en hora local y así los mocks
 /// y la base se comparan igual.
+///
+/// Es el lector del sello con hora (`fecha_cierre`) y de los abonos. Las dos
+/// fechas de solo día —`fecha_entrega` y `fecha_creacion`— van por
+/// [diaDeZonaBase]: ver `reloj.dart`.
 DateTime leerFecha(Object? valor) => DateTime.parse(valor! as String).toLocal();
 
 DateTime? leerFechaOpcional(Object? valor) =>
@@ -128,15 +133,19 @@ List<Abono> abonosDesdeFila(Object? filas) {
 /// `esCerrado`, `estaPagado`, `esPendienteVencido`, `estadoEfectivo` ni
 /// `resumenProductos`: son getters y siguen derivándose en Dart con la misma
 /// lógica. El esquema no tiene dónde persistirlos.
+///
+/// `fecha_entrega` y `fecha_creacion` son día de calendario: se leen con
+/// [diaDeZonaBase] para que el día capturado por un dispositivo lo vean todos
+/// igual, aunque su reloj esté en otra zona.
 Manualidad manualidadDesdeFila(Map<String, dynamic> fila) => Manualidad(
   id: fila['id'] as String,
   cliente: fila['cliente'] as String,
   producto: fila['producto'] as String,
   telefono: fila['telefono'] as String,
-  fechaEntrega: leerFecha(fila['fecha_entrega']),
+  fechaEntrega: diaDeZonaBase(fila['fecha_entrega']),
   estado: estadoDesdeTexto(fila['estado']),
   creadoPor: fila['usuario_creador'] as String,
-  createdAt: leerFecha(fila['fecha_creacion']),
+  createdAt: diaDeZonaBase(fila['fecha_creacion']),
   fechaCierre: leerFechaOpcional(fila['fecha_cierre']),
   anticipo: leerMontoOpcional(fila['anticipo']),
   pagado: fila['pagado'] as bool? ?? false,
@@ -150,7 +159,11 @@ Manualidad manualidadDesdeFila(Map<String, dynamic> fila) => Manualidad(
 ///
 /// `fecha_creacion` sí viaja, y es la única columna de auditoría que se manda:
 /// es `NOT NULL` sin default, así que si no fuera en el mapa el alta fallaría.
-/// La manda el formulario (`DateTime.now()`) y no el usuario.
+/// La manda el formulario (`ahoraEnZonaBase()`) y no el usuario.
+///
+/// Las dos fechas de solo día viajan como la medianoche de la zona canónica
+/// ([diaAZonaBaseIso]), para que el día capturado se lea igual en cualquier
+/// dispositivo.
 ///
 /// Las columnas anulables viajan nulas, nunca se omiten: omitirlas en un
 /// `actualizar` dejaría el valor viejo pegado en la fila, y quitar un `anticipo`
@@ -170,10 +183,10 @@ Map<String, dynamic> filaDesdeManualidad(Manualidad manualidad) => {
   'cliente': manualidad.cliente,
   'producto': manualidad.producto,
   'telefono': manualidad.telefono,
-  'fecha_entrega': manualidad.fechaEntrega.toUtc().toIso8601String(),
+  'fecha_entrega': diaAZonaBaseIso(manualidad.fechaEntrega),
   'estado': textoDeEstado(manualidad.estado),
   'usuario_creador': manualidad.creadoPor,
-  'fecha_creacion': manualidad.createdAt.toUtc().toIso8601String(),
+  'fecha_creacion': diaAZonaBaseIso(manualidad.createdAt),
   'fecha_cierre': manualidad.fechaCierre?.toUtc().toIso8601String(),
   'anticipo': manualidad.anticipo,
   'pagado': manualidad.pagado ?? false,

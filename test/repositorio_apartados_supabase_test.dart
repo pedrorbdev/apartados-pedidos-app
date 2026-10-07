@@ -160,6 +160,11 @@ void main() {
           reason: 'es NOT NULL sin default: si no fuera, el alta fallaría',
         );
         expect(cuerpoDelAlta['fecha_cierre'], isNull);
+        // Las dos fechas de solo día viajan ancladas en la zona compartida
+        // (UTC-6): `06:00Z` es la medianoche del día en el negocio, así que
+        // el día que se capturó es el día que lee cualquier dispositivo.
+        expect(cuerpoDelAlta['fecha_creacion'], '2026-10-04T06:00:00.000Z');
+        expect(cuerpoDelAlta['vencimiento'], '2026-12-04T06:00:00.000Z');
 
         // `posicion` es el índice en la lista del modelo: el orden de los
         // productos es un dato, no un accidente del recorrido.
@@ -199,6 +204,10 @@ void main() {
         // guardarlos.
         expect(guardado.total, 4300);
         expect(guardado.saldo, 3800);
+        // La fila trae esas fechas a las 15:00Z; en la zona del negocio caen
+        // el mismo día, y el modelo se queda con el día.
+        expect(guardado.fechaCreacion, DateTime(2026, 10, 4));
+        expect(guardado.vencimiento, DateTime(2026, 12, 4));
       },
     );
 

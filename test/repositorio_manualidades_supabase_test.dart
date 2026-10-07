@@ -66,15 +66,18 @@ ManualidadesSupabaseRepository _repoCon(_HttpFalso http) {
   return ManualidadesSupabaseRepository(cliente: cliente);
 }
 
+// Las fechas de solo día de esta fila están al ancla de la zona compartida
+// (UTC-6): `06:00Z` es la medianoche del día en el negocio, que es lo que
+// escribe `diaAZonaBaseIso`.
 Map<String, dynamic> _filaBase() => {
   'id': 'm-uuid-1',
   'cliente': 'Ana',
   'producto': 'Vaso decorado',
   'telefono': '5551234',
-  'fecha_entrega': '2026-10-15T00:00:00.000Z',
+  'fecha_entrega': '2026-10-15T06:00:00.000Z',
   'estado': 'pendiente',
   'usuario_creador': 'test',
-  'fecha_creacion': '2026-10-05T00:00:00.000Z',
+  'fecha_creacion': '2026-10-05T06:00:00.000Z',
   'fecha_cierre': null,
   'anticipo': 100.00,
   'pagado': false,
@@ -116,8 +119,17 @@ void main() {
         abonos: <Abono>[Abono(fecha: DateTime(2026, 10, 6), monto: 100.00)],
       );
 
-      await _repoCon(http).crear(manualidad);
+      final guardado = await _repoCon(http).crear(manualidad);
       expect(http.peticiones.isNotEmpty, true);
+
+      // El día que captura el formulario viaja como la medianoche de la zona
+      // compartida (UTC-6), no como la del dispositivo que lo capturó: así
+      // cualquier otro dispositivo lee el mismo día.
+      final cuerpoDelAlta = http.peticiones[0].json!;
+      expect(cuerpoDelAlta['fecha_entrega'], '2026-10-15T06:00:00.000Z');
+      expect(cuerpoDelAlta['fecha_creacion'], '2026-10-05T06:00:00.000Z');
+      expect(guardado.fechaEntrega, DateTime(2026, 10, 15));
+      expect(guardado.createdAt, DateTime(2026, 10, 5));
     });
 
     test('edición reemplaza hijos (delete + insert)', () async {

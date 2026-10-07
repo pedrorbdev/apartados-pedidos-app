@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/reloj.dart';
 import '../theme/app_colors.dart';
 import 'abono.dart';
 import 'producto_manualidad.dart';
@@ -167,17 +168,15 @@ class Manualidad {
       estado == EstadoManualidad.entregado ||
       estado == EstadoManualidad.cancelado;
 
-  // El README define Retrasado como automático al superar la fecha de entrega.
+  // El README define Retrasado como automático al superar la fecha de entrega:
+  // el día de entrega entero sigue Pendiente y Retrasado empieza al día
+  // siguiente. La comparación es por día de calendario y por el reloj de la
+  // zona compartida, no por el del dispositivo (ver `reloj.dart`).
   bool get esPendienteVencido {
     if (estado != EstadoManualidad.pendiente) {
       return false;
     }
-    final limite = DateTime(
-      fechaEntrega.year,
-      fechaEntrega.month,
-      fechaEntrega.day,
-    );
-    return DateTime.now().isAfter(limite);
+    return esDiaAnterior(fechaEntrega, ahoraEnZonaBase());
   }
 
   // El estado Pagado nunca se guarda en el campo `estado`: se deriva del saldo
