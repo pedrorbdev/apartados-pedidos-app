@@ -37,6 +37,7 @@ import 'package:pedidos_apartados_app/screens/pedido_producto_historial_detalle_
 import 'package:pedidos_apartados_app/screens/pedidos_productos_screen.dart';
 import 'package:pedidos_apartados_app/screens/producto_apartado_screen.dart';
 import 'package:pedidos_apartados_app/screens/producto_manualidad_screen.dart';
+import 'package:pedidos_apartados_app/screens/usuarios_screen.dart';
 import 'package:pedidos_apartados_app/theme/app_colors.dart';
 import 'package:pedidos_apartados_app/theme/app_theme.dart';
 import 'package:pedidos_apartados_app/widgets/control_imagenes.dart';
@@ -6141,10 +6142,10 @@ void main() {
     });
   });
 
-  // SPEC 23 §5. Cinco pruebas: el formulario de alta valida como los otros y
+  // SPEC 23 §5. Seis pruebas: el formulario de alta valida como los otros y
   // la tarjeta de Inicio solo existe para administrador —ocultarla no es la
   // seguridad (eso lo hace la base), es no prometerle a un vendedor algo que
-  // su rol no le deja usar.
+  // su rol no le deja usar—, además de que esa tarjeta llega a su pantalla.
   group('alta de usuario', () {
     Future<void> abrirAlta(WidgetTester tester) async {
       await tester.pumpWidget(
@@ -6254,6 +6255,46 @@ void main() {
       expect(find.text('Pedidos de Productos'), findsOneWidget);
       expect(find.text('Pedidos de Manualidades'), findsOneWidget);
       expect(find.text('Apartados'), findsOneWidget);
+    });
+
+    // SPEC 23 §4. Usuarios no está en la barra: la tarjeta empuja su
+    // pantalla. Sin este paso el módulo era inalcanzable —el tap se quedaba
+    // en nada—, que es justo lo que se reportó.
+    testWidgets('la tarjeta de Usuarios abre su pantalla desde el shell', (
+      tester,
+    ) async {
+      sesionDe(rol: 'admin');
+
+      await tester.pumpWidget(
+        MaterialApp(theme: buildAppTheme(), home: const AppShell()),
+      );
+      await tester.pumpAndSettle();
+
+      final tarjeta = find.text('Crear y administrar cuentas');
+      await tester.ensureVisible(tarjeta);
+      await tester.pumpAndSettle();
+      await tester.tap(tarjeta);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(UsuariosScreen), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Usuarios'), findsOneWidget);
+      expect(find.text('Nuevo usuario'), findsOneWidget);
+
+      // La barra sigue con sus cuatro ítems: Usuarios entró por una ruta,
+      // no por un quinto tab. `skipOffstage: false` porque la ruta anterior
+      // queda debajo de la nueva.
+      final barra = tester.widget<BottomNavigationBar>(
+        find.byType(BottomNavigationBar, skipOffstage: false),
+      );
+      expect(barra.items, hasLength(4));
+      expect(barra.currentIndex, 0);
+
+      // Atrás cierra la pantalla y deja el shell donde estaba.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(UsuariosScreen), findsNothing);
+      expect(find.text('Ventas con fecha de entrega'), findsOneWidget);
     });
   });
 

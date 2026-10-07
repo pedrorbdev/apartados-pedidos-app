@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:pedidos_apartados_app/data/usuarios_supabase_repository.dart';
+import 'package:pedidos_apartados_app/models/usuario.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Lo que el repositorio le pidió a la base: método, ruta y cuerpo. Es lo que
@@ -92,10 +93,33 @@ void main() {
       final p = http.peticiones.single;
       expect(p.metodo, 'POST');
       expect(p.url.path, endsWith('/rpc/listar_usuarios'));
-      // Sin filtros el RPC recibe nulos, no valores inventados.
-      expect(p.json['p_activo'], isNull);
-      expect(p.json['p_rol'], isNull);
-      expect(p.json['p_busqueda'], isNull);
+      // `listar_usuarios()` no recibe parámetros (SPEC 23 §3.1): un cuerpo con
+      // `p_activo`/`p_rol`/`p_busqueda` haría que PostgREST no resolviera la
+      // función y devolviera 404 PGRST202. Los filtros se aplican después, en
+      // Dart.
+      expect(p.json, isEmpty);
+    });
+
+    test('los filtros se aplican en el cliente, no en el RPC', () async {
+      final http = _HttpFalso(
+        jsonEncode([
+          {'id': 'u1', 'correo': 'ana@local', 'nombre': 'Ana', 'rol': 'admin', 'activo': true},
+          {'id': 'u2', 'correo': 'beto@local', 'nombre': 'Beto', 'rol': 'vendedor', 'activo': false},
+          {'id': 'u3', 'correo': 'carla@local', 'nombre': 'Carla', 'rol': 'vendedor', 'activo': true},
+        ]),
+      );
+      final repo = repoCon(http);
+
+      final soloAdmins = await repo.listarUsuarios(rol: RolUsuario.admin);
+      final activos = await repo.listarUsuarios(activo: true);
+      final beto = await repo.listarUsuarios(busqueda: 'beto');
+
+      expect(soloAdmins.map((c) => c.id), ['u1']);
+      expect(activos.map((c) => c.id), ['u1', 'u3']);
+      expect(beto.map((c) => c.id), ['u2']);
+      // Ninguno de los tres llamó a la función con argumentos inventados.
+      expect(http.peticiones, hasLength(3));
+      expect(http.peticiones.every((p) => p.json.isEmpty), isTrue);
     });
 
     test('crear_usuario envía nombre, correo, rol y clave', () async {
@@ -130,7 +154,7 @@ void main() {
       final p = http.peticiones.single;
       expect(p.metodo, 'POST');
       expect(p.url.path, endsWith('/rpc/actualizar_usuario'));
-      expect(p.json['p_id_usuario'], 'u5');
+      expect(p.json['p_id'], 'u5');
       expect(p.json['p_nombre'], 'Diana');
       expect(p.json['p_rol'], 'admin');
       expect(p.json.containsKey('p_clave'), isTrue);
@@ -145,7 +169,7 @@ void main() {
       final p = http.peticiones.single;
       expect(p.metodo, 'POST');
       expect(p.url.path, endsWith('/rpc/cambiar_estado_usuario'));
-      expect(p.json['p_id_usuario'], 'u9');
+      expect(p.json['p_id'], 'u9');
       expect(p.json['p_activo'], isFalse);
     });
   });

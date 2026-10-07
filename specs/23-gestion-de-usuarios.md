@@ -134,14 +134,14 @@ Las cinco funciones hacen `revoke ... from public, anon` y `grant execute ... to
 
 ## 5. Pruebas
 
-- **`test/repositorio_usuarios_supabase_test.dart` (nuevo, 4).** El repositorio real contra un doble de `http.Client` inyectado en el `SupabaseClient`: `listar()` pide `/rest/v1/rpc/listar_usuarios` y mapea `activo`; `crear()` manda `p_correo`/`p_nombre`/`p_clave`/`p_rol`; `actualizar()` manda `p_id`/`p_nombre`/`p_rol` y `p_clave: null` cuando la contraseña queda vacía —la función lo declara `default null`, así que es lo mismo que omitirlo—; `cambiar_estado()` manda `p_id`/`p_activo`.
+- **`test/repositorio_usuarios_supabase_test.dart` (nuevo, 5).** El repositorio real contra un doble de `http.Client` inyectado en el `SupabaseClient`: `listar()` pide `/rest/v1/rpc/listar_usuarios` **con el cuerpo vacío** —`listar_usuarios()` no tiene parámetros, y mandarle `p_*` hace que PostgREST no resuelva la función y responda 404 `PGRST202`—, así que los filtros `activo`/`rol`/`busqueda` se aplican en Dart, como en el mock, y eso tiene prueba propia; `crear()` manda `p_correo`/`p_nombre`/`p_clave`/`p_rol`; `actualizar()` manda `p_id`/`p_nombre`/`p_rol` y `p_clave: null` cuando la contraseña queda vacía —la función lo declara `default null`, así que es lo mismo que omitirlo—; `cambiar_estado()` manda `p_id`/`p_activo`.
 - **`test/estado_supabase_usuarios_test.dart` (nuevo, 4).** Con un repositorio falso: lectura fallida + Reintentar con `"los usuarios"`; el velo bloquea el FAB mientras guarda; una escritura fallida no cierra el formulario y muestra el `message` del `P0001`; un alta exitosa aparece en la lista.
-- **`test/validaciones_test.dart` (+5).** Grupo `alta de usuario`: nombre vacío, correo sin formato y contraseña de menos de 6. Grupo `gestion de usuarios`: la tarjeta se ve con administrador y no se ve con vendedor.
+- **`test/validaciones_test.dart` (+6).** Grupo `alta de usuario`: nombre vacío, correo sin formato y contraseña de menos de 6. Grupo `gestion de usuarios`: la tarjeta se ve con administrador, no se ve con vendedor, y —la de la corrección— con el shell bombeanado la tarjeta empuja `UsuariosScreen` sin que la barra deje de tener cuatro ítems, y atrás la cierra.
 - **`test/confirmar_salida_test.dart` (+2).** El alta y la edición de usuario piden confirmación al volver con datos sin guardar.
 
 Los dos RPC de guarda del último admin no se cubren con `flutter test` (viven en Postgres); se verifican por SQL en los pasos 1 y 2 del plan.
 
-Línea base: 380 + 15 = **395 tests — 388 pasan, 7 fallan** (las 7 de SPEC 17).
+Línea base: 380 + 17 = **397 tests — 390 pasan, 7 fallan** (las 7 de SPEC 17).
 
 ## 6. Criterios de aceptación
 

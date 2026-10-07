@@ -62,8 +62,9 @@ List<HomeModule> _obtenerModulos() {
   return lista;
 }
 
-/// El tab de Inicio de la barra. Sus tarjetas ya no empujan rutas: cambian de
-/// tab, así que un módulo no se alcanza por dos caminos distintos.
+/// El tab de Inicio de la barra. Sus tarjetas cambian de tab, excepto la de
+/// Usuarios: SPEC 23 §4 la hace empujar su pantalla, que no está en la barra.
+/// En ningún caso un módulo se alcanza por dos caminos distintos.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.onIrAModulo, this.onCerrarSesion});
 

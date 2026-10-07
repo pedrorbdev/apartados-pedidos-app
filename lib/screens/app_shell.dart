@@ -83,7 +83,15 @@ class _AppShellState extends State<AppShell> {
   late final UsuariosRepository _usuarios =
       widget.usuarios ?? UsuariosMockRepository();
 
+  /// SPEC 23 §4: Usuarios no es un quinto tab, es una pantalla que se empuja
+  /// encima del shell, igual que alta, detalle o historial. Por eso la tarjeta
+  /// no pasa por `_indice`: la barra conserva sus cuatro ítems y atrás la
+  /// cierra dejando el tab que estaba.
   void _irA(Destino destino) {
+    if (destino == Destino.usuarios) {
+      _abrirUsuarios();
+      return;
+    }
     final indice = _indiceDe(destino);
     if (indice < 0 || indice == _indice) {
       return;
@@ -91,8 +99,16 @@ class _AppShellState extends State<AppShell> {
     setState(() => _indice = indice);
   }
 
+  void _abrirUsuarios() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => _cuerpo(Destino.usuarios)),
+    );
+  }
+
   /// El `switch` es la mitad de la tabla de navegación: si se agrega un
-  /// destino a [_pestanas] y se olvida este caso, no compila.
+  /// destino a [_pestanas] y se olvida este caso, no compila. `usuarios` no
+  /// está en la barra —lo abre [_abrirUsuarios]—, pero su pantalla sigue
+  /// resolviéndose aquí para que cada destino tenga un solo dueño.
   Widget _cuerpo(Destino destino) => switch (destino) {
     Destino.productos => PedidosProductosScreen(
       repositorio: widget.pedidosProductos,
