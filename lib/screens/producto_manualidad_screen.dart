@@ -153,7 +153,7 @@ class _ProductoManualidadScreenState extends State<ProductoManualidadScreen>
                 decoration: _decoration(
                   'Nombre del producto',
                   Icons.handyman_outlined,
-                  helper: 'Ej. pulsera de plata',
+                  helper: ' ',
                 ),
               ),
               const SizedBox(height: 16),
@@ -166,7 +166,7 @@ class _ProductoManualidadScreenState extends State<ProductoManualidadScreen>
                 decoration: _decoration(
                   widget.costoObligatorio ? 'Costo' : 'Costo (opcional)',
                   Icons.attach_money,
-                  helper: 'Ej. 1500.50',
+                  helper: '',
                 ),
               ),
               const SizedBox(height: 16),
@@ -178,7 +178,7 @@ class _ProductoManualidadScreenState extends State<ProductoManualidadScreen>
                 decoration: _decoration(
                   'Nota (opcional)',
                   Icons.notes_outlined,
-                  helper: 'Detalles del trabajo para este producto',
+                  helper: '',
                   multilinea: true,
                 ),
               ),
