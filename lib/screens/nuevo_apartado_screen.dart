@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../widgets/decoracion_campo.dart';
 
-import '../data/mock_apartados.dart';
-import '../data/usuario_demo.dart';
+import '../data/reloj.dart';
+import '../data/sesion.dart';
 import '../models/abono.dart';
 import '../models/apartado.dart';
 import '../models/producto_apartado.dart';
@@ -56,7 +56,10 @@ class _NuevoApartadoScreenState extends State<NuevoApartadoScreen>
   @override
   void initState() {
     super.initState();
-    final hoy = DateTime.now();
+    // El "hoy" del alta es el de la zona compartida: en un dispositivo mal
+    // configurado, `DateTime.now()` precargaría el día vecino y ni el
+    // vencimiento ni el piso del picker coincidirían con los demás.
+    final hoy = ahoraEnZonaBase();
     _vencimientoInicial = Apartado.vencimientoPorDefecto(hoy);
     _vencimiento = _vencimientoInicial;
     _vencimientoController = TextEditingController(
@@ -88,7 +91,7 @@ class _NuevoApartadoScreenState extends State<NuevoApartadoScreen>
   }
 
   Future<void> _seleccionarVencimiento() async {
-    final hoy = DateTime.now();
+    final hoy = ahoraEnZonaBase();
     final fecha = await showDatePicker(
       context: context,
       initialDate: _vencimiento,
@@ -204,10 +207,12 @@ class _NuevoApartadoScreenState extends State<NuevoApartadoScreen>
     }
     final monto = parseMonto(_abonoController.text);
     final apartado = Apartado(
-      id: 'A-${(mockApartados.length + 1).toString().padLeft(3, '0')}',
+      id: '',
       cliente: _clienteController.text.trim(),
-      creadoPor: usuarioDemo,
-      fechaCreacion: DateTime.now(),
+      creadoPor: nombreUsuarioActual(),
+      // El día de creación es el de la zona compartida; es el mismo día que
+      // viaja a la base anclado en `diaAZonaBaseIso`.
+      fechaCreacion: ahoraEnZonaBase(),
       vencimiento: _vencimiento,
       telefono: _telefonoController.text.trim(),
       productos: List.unmodifiable(_productos),

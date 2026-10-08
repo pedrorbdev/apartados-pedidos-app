@@ -1,7 +1,7 @@
 name: pedidos_apartados_app
 description: "A new Flutter project."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.1.0+2
 
 environment:
   sdk: ^3.13.0
@@ -10,11 +10,19 @@ dependencies:
   flutter:
     sdk: flutter
   image_picker: ^1.2.3
+  # SPEC 22 §4.4: es el almacenamiento que usa `persistSession`, la opción que
+  # deja la sesión viva entre arranques. La única dependencia que suma el spec.
+  shared_preferences: ^2.5.4
+  supabase_flutter: ^2.18.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Solo para `test/repositorio_supabase_test.dart`: el cliente de Supabase
+  # acepta un `http.Client` y eso permite fijar las peticiones que hace el
+  # repositorio sin tocar la red.
+  http: ^1.6.0
 
 flutter:
   uses-material-design: true

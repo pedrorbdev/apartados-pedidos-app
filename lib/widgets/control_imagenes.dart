@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../theme/app_colors.dart';
 import 'dialogo_imagen.dart';
 import 'imagen_miniatura.dart';
+import 'ruta_imagen.dart';
 
 class ControlImagenes extends StatefulWidget {
   const ControlImagenes({
@@ -66,10 +67,19 @@ class _ControlImagenesState extends State<ControlImagenes> {
   }
 
   Future<void> _elegirDeGaleria() async {
+    final huecos = maxImagenesManualidad - widget.imagenes.length;
+    if (huecos < 1) {
+      return;
+    }
     try {
+      // El `limit` solo mejora la experiencia en las plataformas que lo respetan
+      // —la documentación de `image_picker` avisa que puede ignorarse—, así que
+      // el recorte real lo hace `anexarImagenes`. Nunca se pasa un `limit` menor
+      // que 1: el plugin lanza `ArgumentError`.
       final archivos = await _picker.pickMultiImage(
         maxWidth: 1600,
         imageQuality: 85,
+        limit: huecos,
       );
       _agregarImagenes(archivos);
     } on Exception catch (error) {
@@ -92,18 +102,24 @@ class _ControlImagenesState extends State<ControlImagenes> {
     }
   }
 
+  /// El tope de tres vive acá, en [anexarImagenes], y no en un bucle propio: es
+  /// la primera de las tres capas y la única que da la buena experiencia. Cuando
+  /// la selección trae más de los que caben, se guarda lo que sí cupió y se
+  /// avisa por snackbar — sin diálogo, porque poner o quitar una foto es
+  /// inmediato y la confirmación está reservada a lo que no se puede deshacer.
   void _agregarImagenes(List<XFile> archivos) {
     if (archivos.isEmpty || !mounted) {
       return;
     }
-    final imagenes = List<String>.from(widget.imagenes);
-    for (final archivo in archivos) {
-      final ruta = archivo.path;
-      if (!imagenes.contains(ruta)) {
-        imagenes.add(ruta);
-      }
-    }
+    final actuales = widget.imagenes;
+    final imagenes = anexarImagenes(
+      actuales,
+      archivos.map((archivo) => archivo.path),
+    );
     widget.onChanged(imagenes);
+    if (archivos.length > imagenes.length - actuales.length) {
+      _avisar('Solo caben $maxImagenesManualidad imágenes por trabajo.');
+    }
   }
 
   void _quitarImagen(String ruta) {
@@ -175,11 +191,17 @@ class _ControlImagenesState extends State<ControlImagenes> {
   }
 
   Widget _zonaImagenes() {
+    final hayEspacio = widget.imagenes.length < maxImagenesManualidad;
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        onTap: _abrirOrigenImagenes,
+        // Con el tope lleno la zona deja de ser tappable, y no solo por la
+        // experiencia: es lo que evita que `pickMultiImage` se llame con
+        // `limit: 0`, que el plugin rechaza. Un control que dice "Agregar más" y
+        // después se niega es un callejón sin salida; quitar una foto con su `X` y
+        // volver a abrir es el camino.
+        onTap: hayEspacio ? _abrirOrigenImagenes : null,
         borderRadius: BorderRadius.circular(12),
         child: CustomPaint(
           foregroundPainter: _BordePunteadoPainter(
@@ -233,26 +255,31 @@ class _ControlImagenesState extends State<ControlImagenes> {
 
   Widget _zonaConImagenes() {
     final total = widget.imagenes.length;
+    final hayEspacio = total < maxImagenesManualidad;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
       child: Row(
         children: [
-          const Icon(
-            Icons.add_photo_alternate_outlined,
+          Icon(
+            hayEspacio
+                ? Icons.add_photo_alternate_outlined
+                : Icons.check_circle_outline,
             color: AppColors.primary,
             size: 20,
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              '$total ${total == 1 ? 'imagen' : 'imágenes'} · Agregar más',
+              hayEspacio
+                  ? '$total ${total == 1 ? 'imagen' : 'imágenes'} · Agregar más'
+                  : '$total imágenes · máximo por trabajo',
               style: const TextStyle(
                 color: AppColors.text,
                 fontWeight: FontWeight.w600,
               ),
             ),
           ),
-          const Icon(Icons.chevron_right, color: AppColors.primary),
+          if (hayEspacio) const Icon(Icons.chevron_right, color: AppColors.primary),
         ],
       ),
     );

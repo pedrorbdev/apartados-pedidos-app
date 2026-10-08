@@ -8,6 +8,7 @@ import 'package:pedidos_apartados_app/models/apartado.dart';
 import 'package:pedidos_apartados_app/models/manualidad.dart';
 import 'package:pedidos_apartados_app/models/pedido_producto.dart';
 import 'package:pedidos_apartados_app/models/producto_apartado.dart';
+import 'package:pedidos_apartados_app/data/usuarios_repository.dart';
 import 'package:pedidos_apartados_app/models/producto_manualidad.dart';
 import 'package:pedidos_apartados_app/screens/apartado_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/apartados_screen.dart';
@@ -18,6 +19,8 @@ import 'package:pedidos_apartados_app/screens/nuevo_pedido_manualidad_screen.dar
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_producto_screen.dart';
 import 'package:pedidos_apartados_app/screens/pedido_producto_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/producto_manualidad_screen.dart';
+import 'package:pedidos_apartados_app/screens/nuevo_usuario_screen.dart';
+import 'package:pedidos_apartados_app/screens/usuario_detalle_screen.dart';
 
 final pedidoConSaldo = mockPedidosProductos.firstWhere(
   (p) => (p.topeAbono ?? 0) > 0,
@@ -1229,6 +1232,72 @@ void main() {
       expect(find.text('Detalle del apartado'), findsNothing);
       expect(find.text('abrir'), findsOneWidget);
       expect(salida()?.cliente, 'Otro cliente');
+    });
+  });
+
+  group('usuarios', () {
+    testWidgets('nuevo usuario pregunta ConfirmarSalida al salir con cambios', (
+      tester,
+    ) async {
+      final repo = UsuariosMockRepository();
+      await tester.pumpWidget(
+        MaterialApp(home: NuevoUsuarioScreen(repositorio: repo)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nombre').first,
+        'Ana',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Descartar cambios'), findsOneWidget);
+
+      await tester.tap(find.text('Salir sin guardar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NuevoUsuarioScreen), findsNothing);
+      expect(await repo.listarUsuarios(), isEmpty);
+    });
+
+    testWidgets('detalle de usuario pregunta ConfirmarSalida al salir con cambios', (
+      tester,
+    ) async {
+      final repo = UsuariosMockRepository();
+      await repo.crearUsuario(
+        nombre: 'Ana',
+        correo: 'ana@ejemplo.com',
+        rol: 'vendedor',
+        clave: '123456',
+      );
+      final cuenta = (await repo.listarUsuarios()).first;
+
+      await tester.pumpWidget(
+        MaterialApp(home: UsuarioDetalleScreen(repositorio: repo, cuenta: cuenta)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nombre').first,
+        'Ana Modificada',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Descartar cambios'), findsOneWidget);
+
+      await tester.tap(find.text('Salir sin guardar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(UsuarioDetalleScreen), findsNothing);
+      // El detalle vive sobre el modelo que le pasaron: sin un guardar que
+      // escriba en el repositorio, el nombre vuelve a ser el original.
+      expect((await repo.listarUsuarios()).first.nombre, 'Ana');
     });
   });
 }

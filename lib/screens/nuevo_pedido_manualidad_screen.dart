@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../widgets/decoracion_campo.dart';
 
-import '../data/mock_manualidades.dart';
-import '../data/usuario_demo.dart';
+import '../data/reloj.dart';
+import '../data/sesion.dart';
 import '../models/manualidad.dart';
 import '../models/producto_manualidad.dart';
 import '../theme/app_colors.dart';
@@ -62,7 +62,10 @@ class _NuevoPedidoManualidadScreenState
   @override
   void initState() {
     super.initState();
-    _fechaInicial = DateTime.now();
+    // El día que arranca el formulario es el de la zona compartida: en un
+    // dispositivo mal configurado, `DateTime.now()` abriría el picker en el
+    // día vecino y el trabajo quedaría fechado un día antes o después.
+    _fechaInicial = ahoraEnZonaBase();
     _fechaEntrega = _fechaInicial;
     _fechaController = TextEditingController(
       text: formatearFecha(_fechaEntrega),
@@ -211,14 +214,16 @@ class _NuevoPedidoManualidadScreenState
       return;
     }
     final manualidad = Manualidad(
-      id: 'm${(mockManualidades.length + 1).toString().padLeft(3, '0')}',
+      id: '',
       cliente: _clienteController.text.trim(),
       telefono: _telefonoController.text.trim(),
       producto: Manualidad.resumenProductos(_productos),
       fechaEntrega: _fechaEntrega,
       estado: EstadoManualidad.pendiente,
-      creadoPor: usuarioDemo,
-      createdAt: DateTime.now(),
+      creadoPor: nombreUsuarioActual(),
+      // El día de creación es el de la zona compartida; es el mismo día que
+      // viaja a la base anclado en `diaAZonaBaseIso`.
+      createdAt: ahoraEnZonaBase(),
       anticipo: _pagado ? null : parseMonto(_anticipoController.text),
       pagado: _pagado,
       imagenes: List.unmodifiable(_imagenes),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/reloj.dart';
 import '../theme/app_colors.dart';
 import 'abono.dart';
 
@@ -84,14 +85,13 @@ class PedidoProducto {
   bool get esCerrado =>
       estado == EstadoPedido.entregado || estado == EstadoPedido.cancelado;
 
+  // Vencido = el día de entrega ya pasó. El día en curso no cuenta: el pedido
+  // hecho para hoy es Pendiente durante todo hoy y pasa a Retrasado recién
+  // mañana. La comparación es por día de calendario y por el reloj de la zona
+  // compartida, no por el del dispositivo (ver `reloj.dart`).
   bool get esPendienteVencido {
     if (estado != EstadoPedido.pendiente) return false;
-    final limite = DateTime(
-      fechaSolicitada.year,
-      fechaSolicitada.month,
-      fechaSolicitada.day,
-    );
-    return DateTime.now().isAfter(limite);
+    return esDiaAnterior(fechaSolicitada, ahoraEnZonaBase());
   }
 
   EstadoPedido get estadoEfectivo {

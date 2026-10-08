@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../data/reloj.dart';
 import '../theme/app_colors.dart';
 import 'abono.dart';
 import 'producto_apartado.dart';
@@ -115,16 +116,14 @@ class Apartado {
   }
 
   // Estado estrictamente automático (README): no se modifica a mano.
+  // El día de vencimiento entero sigue Activo; Retrasado empieza al día
+  // siguiente. La comparación es por día de calendario y por el reloj de la
+  // zona compartida, no por el del dispositivo (ver `reloj.dart`).
   ApartadoEstado get estado {
     if (saldo <= 0) {
       return ApartadoEstado.liquidado;
     }
-    final limite = DateTime(
-      vencimiento.year,
-      vencimiento.month,
-      vencimiento.day,
-    );
-    if (DateTime.now().isAfter(limite)) {
+    if (esDiaAnterior(vencimiento, ahoraEnZonaBase())) {
       return ApartadoEstado.retrasado;
     }
     return ApartadoEstado.activo;

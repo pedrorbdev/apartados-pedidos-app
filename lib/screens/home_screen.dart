@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../data/sesion.dart';
 import '../theme/app_colors.dart';
+import '../widgets/dialogo_confirmacion.dart';
 
 /// Las cuatro pantallas de primer nivel de la app. El orden de la barra lo
-/// define `_pestanas` en el shell, no el de `homeModules`.
-enum Destino { productos, apartados, inicio, manualidades }
+/// define `barraPestanas` en `widgets/barra_inferior.dart`, no el de
+/// `homeModules`.
+enum Destino { productos, apartados, inicio, manualidades, usuarios }
 
 class HomeModule {
   final String title;
@@ -44,23 +47,84 @@ const homeModules = <HomeModule>[
   ),
 ];
 
-/// El tab de Inicio de la barra. Sus tarjetas ya no empujan rutas: cambian de
-/// tab, así que un módulo no se alcanza por dos caminos distintos.
+List<HomeModule> _obtenerModulos() {
+  final esAdmin = rolUsuarioActual().isAdmin;
+  final lista = List<HomeModule>.from(homeModules);
+  if (esAdmin) {
+    lista.add(
+      const HomeModule(
+        title: 'Usuarios',
+        subtitle: 'Crear y administrar cuentas',
+        icon: Icons.manage_accounts,
+        destino: Destino.usuarios,
+      ),
+    );
+  }
+  return lista;
+}
+
+/// El tab de Inicio de la barra. Sus tarjetas cambian de tab, excepto la de
+/// Usuarios: SPEC 23 §4 la hace empujar su pantalla, que no está en la barra.
+/// En ningún caso un módulo se alcanza por dos caminos distintos.
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.onIrAModulo});
+  const HomeScreen({super.key, required this.onIrAModulo, this.onCerrarSesion});
 
   final ValueChanged<Destino> onIrAModulo;
+
+  /// SPEC 22 §5.4. Qué hacer cuando alguien confirma que quiere cerrar sesión:
+  /// `signOut()` + `limpiarFirmas()`, la cláusura que `main()` arma porque es
+  /// el único lugar donde hay un `SupabaseClient`.
+  ///
+  /// Es nulo en el camino de arranque de `MainApp` —que no tiene sesión que
+  /// cerrar—, y ahí no se pinta el botón: un `IconButton` de logout que no
+  /// cierra nada es peor que no tenerlo.
+  final VoidCallback? onCerrarSesion;
+
+  /// La única ruta de diálogo de la pantalla, vía `confirmarAccion`. El
+  /// diálogo ya devolvió (y se cerró) cuando se invoca [onCerrarSesion], que
+  /// por eso no necesita `BuildContext` ni `Navigator`: el `Principal` cambia
+  /// solo al recibir `signedOut`.
+  Future<void> _confirmarCierre(BuildContext context) async {
+    final cerrar = onCerrarSesion;
+    if (cerrar == null) {
+      return;
+    }
+    final confirmado = await confirmarAccion(
+      context,
+      titulo: '¿Cerrar sesión?',
+      mensaje:
+          'Vas a salir de la app. Tendrás que entrar otra vez con tu correo '
+          'y tu contraseña.',
+      textoConfirmar: 'Cerrar sesión',
+      textoCancelar: 'Seguir editando',
+      icono: Icons.logout,
+      color: AppColors.alert,
+    );
+    if (confirmado) {
+      cerrar();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Pedidos y Apartados')),
+      appBar: AppBar(
+        title: const Text('Pedidos y Apartados'),
+        actions: [
+          if (onCerrarSesion != null)
+            IconButton(
+              icon: const Icon(Icons.logout),
+              tooltip: 'Cerrar sesión',
+              onPressed: () => _confirmarCierre(context),
+            ),
+        ],
+      ),
       body: ListView.separated(
         padding: const EdgeInsets.all(16),
-        itemCount: homeModules.length,
+        itemCount: _obtenerModulos().length,
         separatorBuilder: (context, index) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
-          final module = homeModules[index];
+          final module = _obtenerModulos()[index];
           return _ModuleCard(
             module: module,
             onTap: () => onIrAModulo(module.destino),

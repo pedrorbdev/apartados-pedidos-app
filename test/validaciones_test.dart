@@ -6,7 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pedidos_apartados_app/data/mock_apartados.dart';
 import 'package:pedidos_apartados_app/data/mock_manualidades.dart';
 import 'package:pedidos_apartados_app/data/mock_pedidos_productos.dart';
+import 'package:pedidos_apartados_app/data/reloj.dart';
+import 'package:pedidos_apartados_app/data/sesion.dart';
 import 'package:pedidos_apartados_app/data/usuario_demo.dart';
+import 'package:pedidos_apartados_app/data/usuarios_repository.dart';
 import 'package:pedidos_apartados_app/models/abono.dart';
 import 'package:pedidos_apartados_app/models/apartado.dart';
 import 'package:pedidos_apartados_app/models/historial.dart';
@@ -22,21 +25,26 @@ import 'package:pedidos_apartados_app/screens/app_shell.dart';
 import 'package:pedidos_apartados_app/screens/historial_apartados_screen.dart';
 import 'package:pedidos_apartados_app/screens/historial_manualidades_screen.dart';
 import 'package:pedidos_apartados_app/screens/historial_pedidos_screen.dart';
+import 'package:pedidos_apartados_app/screens/home_screen.dart';
 import 'package:pedidos_apartados_app/screens/manualidad_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/manualidad_historial_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/manualidades_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_apartado_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_manualidad_screen.dart';
 import 'package:pedidos_apartados_app/screens/nuevo_pedido_producto_screen.dart';
+import 'package:pedidos_apartados_app/screens/nuevo_usuario_screen.dart';
 import 'package:pedidos_apartados_app/screens/pedido_producto_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/pedido_producto_historial_detalle_screen.dart';
 import 'package:pedidos_apartados_app/screens/pedidos_productos_screen.dart';
 import 'package:pedidos_apartados_app/screens/producto_apartado_screen.dart';
 import 'package:pedidos_apartados_app/screens/producto_manualidad_screen.dart';
+import 'package:pedidos_apartados_app/screens/usuarios_screen.dart';
 import 'package:pedidos_apartados_app/theme/app_colors.dart';
 import 'package:pedidos_apartados_app/theme/app_theme.dart';
 import 'package:pedidos_apartados_app/widgets/control_imagenes.dart';
+import 'package:pedidos_apartados_app/widgets/estado_supabase.dart';
 import 'package:pedidos_apartados_app/widgets/validacion_pedido.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 final pedidoConSaldo = mockPedidosProductos.firstWhere(
   (p) => (p.topeAbono ?? 0) > 0,
@@ -413,18 +421,16 @@ Future<_Conteo> _midir(WidgetTester tester, Future<void> Function() accion) asyn
   } finally {
     debugOnRebuildDirtyWidget = hookOriginal;
   }
-  // ignore: avoid_print
   final top = porNombre.entries.toList()
     ..sort((a, b) => b.value.compareTo(a.value));
-  print(
-    'MEDIDA total=$total ' +
-        top.where((e) => e.value >= 5).map((e) => '${e.key}=${e.value}').join(' ') +
-        ' | ' +
-        top
-            .map((e) => '${e.key}=${e.value}')
-            .where((s) => s.contains('Card') || s.contains('Resumen') || s.contains('Abono') || s.contains('Producto') || s.contains('Screen'))
-            .join(' '),
-  );
+  final frecuentes =
+      top.where((e) => e.value >= 5).map((e) => '${e.key}=${e.value}').join(' ');
+  final nombresClave = top
+      .map((e) => '${e.key}=${e.value}')
+      .where((s) => s.contains('Card') || s.contains('Resumen') || s.contains('Abono') || s.contains('Producto') || s.contains('Screen'))
+      .join(' ');
+  // ignore: avoid_print
+  print('MEDIDA total=$total $frecuentes | $nombresClave');
   return _Conteo(total, porNombre, claves);
 }
 
@@ -1098,6 +1104,100 @@ void main() {
         validarAbonoFechaNoPasada(ayer),
         'La fecha del abono no puede ser anterior a hoy',
       );
+    });
+  });
+
+  // El criterio de Retrasado: el día pedido entero sigue vigente y el atraso
+  // empieza al día siguiente, siempre por el reloj de la zona compartida y no
+  // por el del dispositivo (ver `lib/data/reloj.dart`). Antes se comparaba el
+  // instante contra la medianoche del día, así que todo el día vencido salía
+  // Retrasado desde las 00:00:01, y un apartado se atrasaba el mismo día en
+  // que vencía.
+  group('día de vencimiento', () {
+    DateTime hoyEnZonaBase() {
+      final hoy = ahoraEnZonaBase();
+      return DateTime(hoy.year, hoy.month, hoy.day);
+    }
+
+    test('un pedido para hoy sigue Pendiente durante todo hoy', () {
+      final pedido = pedidoConFecha(hoyEnZonaBase());
+      expect(pedido.esPendienteVencido, isFalse);
+      expect(pedido.estadoEfectivo, EstadoPedido.pendiente);
+    });
+
+    test('un pedido para ayer ya es Retrasado', () {
+      final ayer = hoyEnZonaBase().subtract(const Duration(days: 1));
+      final pedido = pedidoConFecha(ayer);
+      expect(pedido.esPendienteVencido, isTrue);
+      expect(pedido.estadoEfectivo, EstadoPedido.retrasado);
+    });
+
+    test('un pedido para mañana sigue Pendiente', () {
+      final manana = hoyEnZonaBase().add(const Duration(days: 1));
+      expect(pedidoConFecha(manana).estadoEfectivo, EstadoPedido.pendiente);
+    });
+
+    test('un trabajo para hoy sigue Pendiente y para ayer pasa a Retrasado', () {
+      final hoy = hoyEnZonaBase();
+      expect(
+        manualidadConFecha(hoy).estadoEfectivo,
+        EstadoManualidad.pendiente,
+      );
+      expect(
+        manualidadConFecha(
+          hoy.subtract(const Duration(days: 1)),
+        ).estadoEfectivo,
+        EstadoManualidad.retrasado,
+      );
+    });
+
+    test('un apartado vence hoy y se atrasa recién al día siguiente', () {
+      const productos = [ProductoApartado(nombre: 'Licuadora', costo: 1200)];
+      final abonos = [Abono(fecha: DateTime(2026, 9, 18), monto: 400)];
+      final hoy = hoyEnZonaBase();
+
+      Apartado conVencimiento(DateTime dia) =>
+          apartadoConProductos(productos, abonos: abonos, vencimiento: dia);
+
+      expect(conVencimiento(hoy).estado, ApartadoEstado.activo);
+      expect(
+        conVencimiento(hoy.add(const Duration(days: 1))).estado,
+        ApartadoEstado.activo,
+      );
+      expect(
+        conVencimiento(hoy.subtract(const Duration(days: 1))).estado,
+        ApartadoEstado.retrasado,
+      );
+    });
+
+    test('la zona compartida escribe y lee el mismo día en cualquier reloj', () {
+      // La medianoche del 7 de octubre en la zona del negocio es las 06:00Z:
+      // ese es el instante que viaja a la base para el día 7.
+      expect(diaAZonaBaseIso(DateTime(2026, 10, 7)), '2026-10-07T06:00:00.000Z');
+      // Un instante que en otra zona ya es del día 8 sigue siendo el día 7
+      // aquí: el que manda es el calendario del negocio.
+      expect(diaDeZonaBase('2026-10-08T00:00:00.000Z'), DateTime(2026, 10, 7));
+      // Y la vuelta es exacta: lo que se escribe se lee igual.
+      expect(
+        diaDeZonaBase(diaAZonaBaseIso(DateTime(2026, 10, 7))),
+        DateTime(2026, 10, 7),
+      );
+      // El "ahora" también sale del reloj compartido: 12:00Z son las 06:00
+      // del negocio, con el mismo día.
+      expect(
+        ahoraEnZonaBase(DateTime.utc(2026, 10, 7, 12)),
+        DateTime(2026, 10, 7, 6),
+      );
+    });
+
+    test('esDiaAnterior compara días y no instantes', () {
+      final hoy = DateTime(2026, 10, 7);
+      expect(esDiaAnterior(DateTime(2026, 10, 6, 23, 59), hoy), isTrue);
+      // El día vencido a medianoche en punto no está vencido: lo está al día
+      // siguiente, aunque sea a las 00:00:00.
+      expect(esDiaAnterior(DateTime(2026, 10, 7, 0, 0), hoy), isFalse);
+      expect(esDiaAnterior(DateTime(2026, 10, 7, 23, 59), hoy), isFalse);
+      expect(esDiaAnterior(DateTime(2026, 10, 8), hoy), isFalse);
     });
   });
 
@@ -1929,9 +2029,7 @@ void main() {
       );
     });
 
-    testWidgets('guarda el abono inicial, el total y el id siguiente', (
-      tester,
-    ) async {
+    testWidgets('guarda el abono inicial y el total', (tester) async {
       final resultado = await _crearApartado(tester, (tester) async {
         await tester.enterText(campo('Cliente'), 'Ana');
         await tester.enterText(campo('Teléfono'), '5512345678');
@@ -1946,7 +2044,6 @@ void main() {
         await tester.pumpAndSettle();
       });
 
-      expect(resultado?.id, 'A-013');
       expect(resultado?.cliente, 'Ana');
       expect(resultado?.telefono, '5512345678');
       expect(resultado?.creadoPor, usuarioDemo);
@@ -1959,6 +2056,28 @@ void main() {
       expect(resultado?.productos.first.costo, 500);
       expect(resultado?.productos.first.nota, 'Vidrio');
       expect(resultado?.fechaCreacion.isAfter(DateTime(2020)), isTrue);
+    });
+
+    testWidgets('el alta registra el nombre de la sesión, no la constante', (
+      tester,
+    ) async {
+      usuarioDePrueba = User.fromJson({
+        'id': 'u-1',
+        'email': 'nadia@pedidos.local',
+        'user_metadata': {'nombre': 'Nadia Cruz'},
+      });
+      addTearDown(() => usuarioDePrueba = null);
+
+      final resultado = await _crearApartado(tester, (tester) async {
+        await tester.enterText(campo('Cliente'), 'Ana');
+        await tester.enterText(campo('Teléfono'), '5512345678');
+        await _tappingAgregarProductoApartado(tester, costo: '500');
+        await tester.pumpAndSettle();
+      });
+
+      // SPEC 22 §9.5: con sesión, el alta reporta a la persona real (el
+      // `user_metadata['nombre']` de la sesión), no a `usuarioDemo`.
+      expect(resultado?.creadoPor, 'Nadia Cruz');
     });
 
     testWidgets('rechaza un teléfono corto y permanece en el alta', (
@@ -6118,6 +6237,169 @@ void main() {
     });
   });
 
+  // SPEC 23 §5. Seis pruebas: el formulario de alta valida como los otros y
+  // la tarjeta de Inicio solo existe para administrador —ocultarla no es la
+  // seguridad (eso lo hace la base), es no prometerle a un vendedor algo que
+  // su rol no le deja usar—, además de que esa tarjeta llega a su pantalla.
+  group('alta de usuario', () {
+    Future<void> abrirAlta(WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: NuevoUsuarioScreen(repositorio: UsuariosMockRepository()),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> guardar(WidgetTester tester) async {
+      // El botón vive al fondo del `ListView`: sin bajar hasta él el tap cae
+      // en el vacío y la prueba pasaría sin validar nada.
+      final boton = find.widgetWithText(FilledButton, 'Guardar');
+      await tester.ensureVisible(boton);
+      await tester.pumpAndSettle();
+      await tester.tap(boton);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('rechaza el nombre vacío y permanece en el alta', (
+      tester,
+    ) async {
+      await abrirAlta(tester);
+      await guardar(tester);
+
+      expect(find.text('El nombre es obligatorio'), findsOneWidget);
+      expect(find.byType(NuevoUsuarioScreen), findsOneWidget);
+    });
+
+    testWidgets('rechaza un correo sin formato', (tester) async {
+      await abrirAlta(tester);
+      await tester.enterText(campo('Nombre'), 'Ana');
+      await tester.enterText(campo('Correo'), 'no-escorreo');
+      await tester.pumpAndSettle();
+      await guardar(tester);
+
+      expect(find.text('El correo no tiene un formato válido'), findsOneWidget);
+      expect(find.byType(NuevoUsuarioScreen), findsOneWidget);
+    });
+
+    testWidgets('rechaza una contraseña de menos de 6 caracteres', (
+      tester,
+    ) async {
+      await abrirAlta(tester);
+      await tester.enterText(campo('Nombre'), 'Ana');
+      await tester.enterText(campo('Correo'), 'ana@ejemplo.com');
+      await tester.enterText(campo('Contraseña'), '1234');
+      await tester.pumpAndSettle();
+      await guardar(tester);
+
+      expect(
+        find.text('La contraseña debe tener al menos 6 caracteres'),
+        findsOneWidget,
+      );
+      expect(find.byType(NuevoUsuarioScreen), findsOneWidget);
+      // Ninguna de las tres validaciones llega a escribir en el repositorio.
+      expect(find.byType(IndicadorGuardado), findsNothing);
+    });
+  });
+
+  group('gestion de usuarios', () {
+    /// Fija la sesión de mentira que `rolUsuarioActual()` lee; cada prueba la
+    /// devuelve a `null` en su `tearDown` para no dejar sesión colgada.
+    void sesionDe({required String rol}) {
+      usuarioDePrueba = User.fromJson({
+        'id': 'u-$rol',
+        'email': '$rol@pedidos.local',
+        'user_metadata': {'nombre': 'Nadia Cruz'},
+        'app_metadata': {'rol': rol},
+      });
+      addTearDown(() => usuarioDePrueba = null);
+    }
+
+    testWidgets('la tarjeta de Usuarios se ve con administrador', (
+      tester,
+    ) async {
+      sesionDe(rol: 'admin');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: HomeScreen(onIrAModulo: (_) {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Usuarios'), findsOneWidget);
+      expect(find.text('Crear y administrar cuentas'), findsOneWidget);
+    });
+
+    testWidgets('no se ve con vendedor', (tester) async {
+      sesionDe(rol: 'vendedor');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: HomeScreen(onIrAModulo: (_) {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Usuarios'), findsNothing);
+      expect(find.text('Crear y administrar cuentas'), findsNothing);
+      // Las tres de siempre siguen ahí.
+      expect(find.text('Pedidos de Productos'), findsOneWidget);
+      expect(find.text('Pedidos de Manualidades'), findsOneWidget);
+      expect(find.text('Apartados'), findsOneWidget);
+    });
+
+    // SPEC 23 §4. Usuarios no está en la barra: la tarjeta empuja su
+    // pantalla. Sin este paso el módulo era inalcanzable —el tap se quedaba
+    // en nada—, que es justo lo que se reportó.
+    testWidgets('la tarjeta de Usuarios abre su pantalla desde el shell', (
+      tester,
+    ) async {
+      sesionDe(rol: 'admin');
+
+      await tester.pumpWidget(
+        MaterialApp(theme: buildAppTheme(), home: const AppShell()),
+      );
+      await tester.pumpAndSettle();
+
+      final tarjeta = find.text('Crear y administrar cuentas');
+      await tester.ensureVisible(tarjeta);
+      await tester.pumpAndSettle();
+      await tester.tap(tarjeta);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(UsuariosScreen), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Usuarios'), findsOneWidget);
+      expect(find.text('Nuevo usuario'), findsOneWidget);
+
+      // La barra sigue con sus cuatro ítems: Usuarios entró por una ruta,
+      // no por un quinto tab. `skipOffstage: false` porque la ruta anterior
+      // queda debajo de la nueva; con Usuarios encima hay dos barra en el
+      // árbol —la del shell, que va primero en el recorrido porque su ruta
+      // está abajo, y la que el Scaffold de UsuariosScreen lleva para poder
+      // saltar a otro módulo—. Ninguna de las dos agrega un quinto ítem, y
+      // las dos siguen marcando Inicio.
+      final barras = tester.widgetList<BottomNavigationBar>(
+        find.byType(BottomNavigationBar, skipOffstage: false),
+      );
+      expect(barras, hasLength(2));
+      expect(barras.first.items, hasLength(4));
+      expect(barras.first.currentIndex, 0);
+      expect(barras.last.items, hasLength(4));
+      expect(barras.last.currentIndex, 0);
+
+      // Atrás cierra la pantalla y deja el shell donde estaba.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(UsuariosScreen), findsNothing);
+      expect(find.text('Ventas con fecha de entrega'), findsOneWidget);
+    });
+  });
+
   group('barra de navegación inferior', () {
     tearDown(
       () => mockPedidosProductos.removeWhere((p) => p.id.startsWith('tmp-')),
@@ -6148,15 +6430,15 @@ void main() {
       final items = barra(tester).items;
 
       expect(items.map((i) => i.label), [
+        'Inicio',
         'Productos',
         'Apartados',
-        'Inicio',
         'Manualidades',
       ]);
       expect(items.map((i) => (i.icon as Icon).icon), [
+        Icons.home,
         Icons.shopping_bag,
         Icons.shopping_cart_checkout,
-        Icons.home,
         Icons.checkroom,
       ]);
       expect(barra(tester).type, BottomNavigationBarType.fixed);
@@ -6185,7 +6467,7 @@ void main() {
     ) async {
       await abrirShell(tester);
 
-      expect(barra(tester).currentIndex, 2);
+      expect(barra(tester).currentIndex, 0);
       expect(
         find.widgetWithText(AppBar, 'Pedidos y Apartados'),
         findsOneWidget,
@@ -6203,7 +6485,7 @@ void main() {
       await tester.tap(tab('Apartados'));
       await tester.pumpAndSettle();
 
-      expect(barra(tester).currentIndex, 1);
+      expect(barra(tester).currentIndex, 2);
       expect(find.widgetWithText(AppBar, 'Apartados'), findsOneWidget);
       expect(find.byType(BottomNavigationBar), findsOneWidget);
 
@@ -6314,7 +6596,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
 
-      expect(barra(tester).currentIndex, 2);
+      expect(barra(tester).currentIndex, 0);
       expect(
         find.widgetWithText(AppBar, 'Pedidos y Apartados'),
         findsOneWidget,
@@ -6323,7 +6605,7 @@ void main() {
       // Ya en Inicio el shell no retiene el pop: la ruta raíz hace bubble y es
       // el sistema el que cierra la app, igual que antes de la barra.
       expect(await tester.binding.handlePopRoute(), isFalse);
-      expect(barra(tester).currentIndex, 2);
+      expect(barra(tester).currentIndex, 0);
       expect(
         find.widgetWithText(AppBar, 'Pedidos y Apartados'),
         findsOneWidget,

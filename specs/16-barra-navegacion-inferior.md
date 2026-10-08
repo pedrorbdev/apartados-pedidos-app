@@ -3,7 +3,7 @@
 > **Status:** Aprobado
 > **Depends on:** SPEC 01 (Pantalla Home), SPEC 02 (Pedidos de Productos), SPEC 03 (Pedidos de Manualidades), SPEC 04 (Apartados)
 > **Date:** 2026-09-29
-> **Objective:** Los tres módulos pasan a ser tabs de una barra inferior fija de cuatro ítems (Productos, Apartados, Inicio, Manualidades) sobre fondo ciruela, en lugar de la navegación por tarjetas del Home.
+> **Objective:** Los tres módulos pasan a ser tabs de una barra inferior fija de cuatro ítems (Inicio, Productos, Apartados, Manualidades) sobre fondo ciruela, en lugar de la navegación por tarjetas del Home.
 
 ## Por qué esta spec
 
@@ -48,12 +48,12 @@ class _Pestana {
   const _Pestana(this.destino, this.label, this.icon);
 }
 
-/// El orden de la barra es el de la spec, no el de `homeModules`: Inicio va
-/// en el tercer lugar.
+/// El orden de la barra es el de la spec, no el de `homeModules`: Inicio abre
+/// la barra por la izquierda.
 const _pestanas = <_Pestana>[
+  _Pestana(Destino.inicio, 'Inicio', Icons.home),
   _Pestana(Destino.productos, 'Productos', Icons.shopping_bag),
   _Pestana(Destino.apartados, 'Apartados', Icons.shopping_cart_checkout),
-  _Pestana(Destino.inicio, 'Inicio', Icons.home),
   _Pestana(Destino.manualidades, 'Manualidades', Icons.checkroom),
 ];
 ```
@@ -127,9 +127,9 @@ El `PopScope` del shell vive en la ruta raíz, así que no interfiere con los `P
 - [ ] `dart analyze lib test` no reporta errores y toda la suite de `flutter test` está en verde.
 - [ ] `main.dart` construye `AppShell` y el Home ya no es la `home` del `MaterialApp`.
 - [ ] La barra inferior está pegada al borde inferior, con fondo `AppColors.primary`.
-- [ ] Tiene cuatro ítems, en este orden: Productos, Apartados, Inicio, Manualidades.
+- [ ] Tiene cuatro ítems, en este orden: Inicio, Productos, Apartados, Manualidades.
 - [ ] Las cuatro etiquetas y los cuatro íconos son blancos, con la del destino activo en negrita.
-- [ ] Los íconos son `shopping_bag`, `shopping_cart_checkout`, `home` y `checkroom`.
+- [ ] Los íconos son `home`, `shopping_bag`, `shopping_cart_checkout` y `checkroom`.
 - [ ] La app abre en Inicio, con las tres tarjetas del Home.
 - [ ] Tocar un ítem de la barra cambia el cuerpo y el `AppBar` de la pantalla activa, y la barra sigue visible.
 - [ ] Tocar una tarjeta del Home lleva al tab del módulo y no empuja una ruta: la barra sigue visible.
@@ -142,7 +142,7 @@ El `PopScope` del shell vive en la ruta raíz, así que no interfiere con los `P
 ## Decisions
 
 - **Sí:** `BottomNavigationBar` y no `NavigationBar`. La spec describe una barra plana y la spec del SDK dice que `NavigationBar` es la versión de Material 3, pero verificado en el código fuente del SDK de este proyecto el clásico no recibe la píldora de indicador y sigue midiendo 56px, que es exactamente lo pedido.
-- **Sí:** los cuatro destinos en el orden de la spec, con Inicio en el tercer lugar. Es lo que pidió el producto; el orden de `homeModules` (que era el de las tarjetas del Home) no obliga a nada.
+- **Sí:** los cuatro destinos en el orden de la spec. Es lo que pidió el producto; el orden de `homeModules` (que era el de las tarjetas del Home) no obliga a nada. Ver la nota del 4 de octubre al pie de `Decisions`.
 - **Sí:** abrir en Inicio. Es la pantalla que hoy es la `home` del `MaterialApp`, así que el primer toque tras instalar la app ve lo mismo que antes.
 - **Sí:** `IndexedStack` y no reconstruir el cuerpo en cada cambio de tab. Reconstruir perdería el buscador, el chip y el rango de fechas de cada módulo, que es la razón de la barra.
 - **Sí:** etiqueta activa en negrita, sin cambiar de color. Con los cuatro ítems en blanco no hay otra forma de saber dónde estás, y una negrita no introduce un color fuera de la paleta.
@@ -158,6 +158,17 @@ El `PopScope` del shell vive en la ruta raíz, así que no interfiere con los `P
 - **No:** un `PageView` con transición animada, ni `PageStorageKey` para recordar el scroll de cada tab. El `IndexedStack` ya conserva el estado de los cuatro.
 - **No:** tocar los mocks, los modelos, o cualquier pantalla de alta, detalle o historial. Ninguna de ellas sabe que existe una barra.
 - **No:** cambiar las etiquetas de los `AppBar` de los módulos ni los títulos de las tarjetas del Home.
+
+> **Nota del 2026-10-04 (cambio de criterio, posterior a la aprobación).** El
+> producto cambió el orden: **Inicio abre la barra por la izquierda** y los tres
+> módulos quedan a su derecha, en el orden que ya tenían entre sí (Productos,
+> Apartados, Manualidades). Antes de este cambio Inicio iba en el tercer lugar.
+> Es el único punto de la spec que se movió: no cambia el widget, ni los colores,
+> ni el `IndexedStack`, ni el `PopScope` — `_indiceDe(Destino.inicio)` sigue
+> resolviendo el destino inicial y el pop, así que el código del shell no lleva
+> ni un índice literal. Lo que sí se actualizó con el cambio son las
+> aserciones de `currentIndex` del grupo `barra de navegación inferior` de
+> `test/validaciones_test.dart`, que leían índices fijos.
 
 ## Risks
 

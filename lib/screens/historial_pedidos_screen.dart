@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../data/mock_pedidos_productos.dart';
+import '../data/pedidos_productos_repository.dart';
 import '../models/historial.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/estado_supabase.dart';
 import '../widgets/filtro_lista.dart';
 import '../widgets/validacion_pedido.dart';
 import 'pedido_producto_historial_detalle_screen.dart';
@@ -14,14 +15,81 @@ import 'pedido_producto_historial_detalle_screen.dart';
 /// cerrados, la pantalla los muestra. Al abrir purga los que llevan más de 21
 /// días en el historial.
 class HistorialPedidosScreen extends StatefulWidget {
-  const HistorialPedidosScreen({super.key});
+  const HistorialPedidosScreen({
+    super.key,
+    this.repositorio = const PedidosProductosMockRepository(),
+  });
+
+  /// SPEC 18: la misma fuente que la lista principal. El historial pide todos
+  /// los pedidos y filtra ella misma, porque también necesita el sello
+  /// `fechaCierre` para purgar.
+  final PedidosProductosRepository repositorio;
 
   @override
   State<HistorialPedidosScreen> createState() => _HistorialPedidosScreenState();
 }
 
 class _HistorialPedidosScreenState extends State<HistorialPedidosScreen> {
-  late final FiltroLista<PedidoProducto> _filtro = FiltroLista(_calcularFiltrados);
+  late final FiltroLista<PedidoProducto> _filtro = FiltroLista(
+    _calcularFiltrados,
+  );
+
+  /// Cargados, o `null` mientras la fuente responde. La purga del `initState`
+  /// va antes de la carga, así que el primer frame nunca muestra lo que ya
+  /// tenía que caducar.
+  List<PedidoProducto>? _pedidos;
+
+  /// SPEC 18. Por qué no se pudo leer, o `null`. Sin esto la pantalla queda
+  /// girando el indicador para siempre cuando la base no contesta.
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargar();
+  }
+
+  /// Purgar y leer van en la misma pasada: se piden todos los pedidos, se
+  /// reparte con [vencidoEnHistorial] —la misma regla de los otros dos
+  /// historiales, y el mismo [historial.dart] sin tocar— y los que caducaron se
+  /// borran uno por uno. Borrar y después leer sería una segunda ida a la base
+  /// por lo mismo.
+  ///
+  /// La purga es la única escritura del módulo y no necesita velo propio: el
+  /// indicador de [_pedidos] la cubre entera, desde que se abre la pantalla
+  /// hasta que la lista está. Lo que sí hace falta es no tragarse el error —si
+  /// el read o algún delete falla, la pantalla ofrece reintentar en vez de
+  /// quedarse girando—.
+  Future<void> _cargar() async {
+    try {
+      final ahora = DateTime.now();
+      final vencidos = <PedidoProducto>[];
+      final restantes = <PedidoProducto>[];
+      for (final pedido in await widget.repositorio.listar(
+        incluirCerrados: true,
+      )) {
+        if (vencidoEnHistorial(pedido.fechaCierre, ahora)) {
+          vencidos.add(pedido);
+        } else {
+          restantes.add(pedido);
+        }
+      }
+      for (final vencido in vencidos) {
+        await widget.repositorio.eliminar(vencido.id);
+      }
+      if (!mounted) return;
+      setState(() {
+        _pedidos = restantes;
+        _error = null;
+      });
+    } on Exception catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _pedidos = null;
+        _error = e;
+      });
+    }
+  }
 
   /// SPEC 17: el buscador no depende de nada que cambie, así que se construye
   /// una vez y escribir en él no lo reconstruye. La fila de chips y la del rango
@@ -61,7 +129,7 @@ class _HistorialPedidosScreenState extends State<HistorialPedidosScreen> {
 
   List<PedidoProducto> _calcularFiltrados() {
     final q = _query.trim().toLowerCase();
-    final registros = mockPedidosProductos.where((p) {
+    final registros = (_pedidos ?? const <PedidoProducto>[]).where((p) {
       final coincideBusqueda =
           q.isEmpty ||
           p.cliente.toLowerCase().contains(q) ||
@@ -115,12 +183,6 @@ class _HistorialPedidosScreenState extends State<HistorialPedidosScreen> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    depurarHistorial(mockPedidosProductos, (p) => p.fechaCierre);
-  }
-
-  @override
   Widget build(BuildContext context) {
     _filtro.refiltrar();
     final registros = _filtro.items;
@@ -144,7 +206,11 @@ class _HistorialPedidosScreenState extends State<HistorialPedidosScreen> {
           _chips ??= _construirChips(),
           if (_rango != null) _rangoVisible ??= _construirRangoVisible(),
           Expanded(
-            child: registros.isEmpty
+            child: _error != null
+                ? LecturaFallida(onReintentar: _cargar, detalle: '$_error')
+                : _pedidos == null
+                ? const Center(child: CircularProgressIndicator())
+                : registros.isEmpty
                 ? _ListaVacia(
                     hayFiltros: _hayFiltros,
                     onQuitarFiltros: _quitarFiltros,
@@ -222,10 +288,8 @@ class _HistorialPedidosScreenState extends State<HistorialPedidosScreen> {
       padding: const EdgeInsets.all(16),
       itemCount: items.length,
       separatorBuilder: (context, index) => const SizedBox(height: 12),
-      itemBuilder: (context, index) => _PedidoCard(
-        pedido: items[index],
-        onTap: _abrirDetalle,
-      ),
+      itemBuilder: (context, index) =>
+          _PedidoCard(pedido: items[index], onTap: _abrirDetalle),
     );
   }
 

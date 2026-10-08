@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../data/mock_manualidades.dart';
+import '../data/manualidades_repository.dart';
 import '../models/historial.dart';
 import '../models/manualidad.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/estado_supabase.dart';
 import '../widgets/filtro_lista.dart';
 import '../widgets/validacion_pedido.dart';
 import 'manualidad_historial_detalle_screen.dart';
@@ -14,7 +15,12 @@ import 'manualidad_historial_detalle_screen.dart';
 /// cerrados, la pantalla los muestra. Al abrir purga los que llevan más de 21
 /// días en el historial.
 class HistorialManualidadesScreen extends StatefulWidget {
-  const HistorialManualidadesScreen({super.key});
+  const HistorialManualidadesScreen({
+    super.key,
+    this.repositorio = const ManualidadesMockRepository(),
+  });
+
+  final ManualidadesRepository repositorio;
 
   @override
   State<HistorialManualidadesScreen> createState() =>
@@ -36,6 +42,9 @@ class _HistorialManualidadesScreenState
   String _query = '';
   EstadoManualidad? _estado;
   DateTimeRange? _rango;
+
+  List<Manualidad>? _manualidades;
+  Object? _error;
 
   bool get _hayFiltros =>
       _query.trim().isNotEmpty || _estado != null || _rango != null;
@@ -62,8 +71,9 @@ class _HistorialManualidadesScreenState
   }
 
   List<Manualidad> _calcularFiltrados() {
+    final base = _manualidades ?? const <Manualidad>[];
     final q = _query.trim().toLowerCase();
-    final registros = mockManualidades.where((m) {
+    final registros = base.where((m) {
       final coincideBusqueda =
           q.isEmpty ||
           m.cliente.toLowerCase().contains(q) ||
@@ -123,7 +133,42 @@ class _HistorialManualidadesScreenState
   @override
   void initState() {
     super.initState();
-    depurarHistorial(mockManualidades, (m) => m.fechaCierre);
+    _cargar();
+  }
+
+  Future<void> _cargar() async {
+    setState(() {
+      _manualidades = null;
+      _error = null;
+    });
+    try {
+      final datos = await widget.repositorio.listar();
+      final datosAntes = List<Manualidad>.from(datos);
+      depurarHistorial<Manualidad>(
+        datos,
+        (m) => m.fechaCierre,
+        ahora: DateTime.now(),
+      );
+      for (final m in datosAntes) {
+        if (!datos.contains(m)) {
+          try {
+            await widget.repositorio.eliminar(m.id);
+          } catch (_) {
+            // Ignoramos fallos de purga para no bloquear la carga
+          }
+        }
+      }
+      if (!mounted) {
+        return;
+      }
+      setState(() => _manualidades = datos.where((m) => m.esCerrado).toList());
+    } catch (e, st) {
+      debugPrint('Error al cargar historial de manualidades: $e\n$st');
+      if (!mounted) {
+        return;
+      }
+      setState(() => _error = e);
+    }
   }
 
   @override
@@ -132,31 +177,40 @@ class _HistorialManualidadesScreenState
     final registros = _filtro.items;
     return Scaffold(
       appBar: AppBar(title: const Text('Historial de manualidades')),
-      body: Column(
+      body: Stack(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: _buscador ??= TextField(
-              onChanged: (value) => setState(() => _query = value),
-              decoration: InputDecoration(
-                hintText: 'Buscar por cliente o producto',
-                prefixIcon: const Icon(Icons.search),
-                border: bordeBusqueda,
-                enabledBorder: bordeBusqueda,
-                focusedBorder: bordeBusquedaFoco,
+          Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: _buscador ??= TextField(
+                  onChanged: (value) => setState(() => _query = value),
+                  decoration: InputDecoration(
+                    hintText: 'Buscar por cliente o producto',
+                    prefixIcon: const Icon(Icons.search),
+                    border: bordeBusqueda,
+                    enabledBorder: bordeBusqueda,
+                    focusedBorder: bordeBusquedaFoco,
+                  ),
+                ),
               ),
+              _chips ??= _construirChips(),
+              if (_rango != null) _rangoVisible ??= _construirRangoVisible(),
+              Expanded(
+                child: registros.isEmpty
+                    ? _ListaVacia(
+                        hayFiltros: _hayFiltros,
+                        onQuitarFiltros: _quitarFiltros,
+                      )
+                    : _filtro.pintar(_construirLista),
+              ),
+            ],
+          ),
+          if (_manualidades == null && _error != null)
+            LecturaFallida(
+              que: 'los trabajos',
+              onReintentar: _cargar,
             ),
-          ),
-          _chips ??= _construirChips(),
-          if (_rango != null) _rangoVisible ??= _construirRangoVisible(),
-          Expanded(
-            child: registros.isEmpty
-                ? _ListaVacia(
-                    hayFiltros: _hayFiltros,
-                    onQuitarFiltros: _quitarFiltros,
-                  )
-                : _filtro.pintar(_construirLista),
-          ),
         ],
       ),
     );
