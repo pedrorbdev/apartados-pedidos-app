@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/pedidos_productos_repository.dart';
+import '../data/reloj.dart';
 import '../models/pedido_producto.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
@@ -15,12 +16,16 @@ class PedidosProductosScreen extends StatefulWidget {
   const PedidosProductosScreen({
     super.key,
     this.repositorio = const PedidosProductosMockRepository(),
+    this.filtroSemana = false,
   });
 
   /// SPEC 18: la lista no sabe de dónde vienen los pedidos. El default es la
   /// fuente en memoria para que una pantalla abierta sin `main()` —las
   /// pruebas— siga teniendo datos.
   final PedidosProductosRepository repositorio;
+
+  /// Si true, aplica filtro "esta semana" ([hoy, fin de semana]) al abrir.
+  final bool filtroSemana;
 
   @override
   State<PedidosProductosScreen> createState() => _PedidosProductosScreenState();
@@ -49,7 +54,19 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.filtroSemana) {
+      final ahora = DateTime.now();
+      final hoy = diaCanonico(ahoraEnZonaBase(ahora));
+      final finSemana = _obtenerFinSemana(hoy);
+      _rango = DateTimeRange(start: hoy, end: finSemana);
+    }
     _cargar();
+  }
+
+  DateTime _obtenerFinSemana(DateTime hoy) {
+    final diaSemana = hoy.weekday; // 1 lunes .. 7 domingo
+    final diasHastaFin = 7 - diaSemana;
+    return hoy.add(Duration(days: diasHastaFin));
   }
 
   /// Recarga desde la fuente. Cada alta o edición vuelve a pasar por aquí, en

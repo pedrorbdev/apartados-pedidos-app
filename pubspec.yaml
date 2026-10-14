@@ -13,6 +13,12 @@ dependencies:
   # SPEC 22 §4.4: es el almacenamiento que usa `persistSession`, la opción que
   # deja la sesión viva entre arranques. La única dependencia que suma el spec.
   shared_preferences: ^2.5.4
+  # SPEC 24: Notificaciones locales diarias
+  flutter_local_notifications: ^17.2.3
+  timezone: ^0.9.4
+  # El reemplazo mantenido de flutter_native_timezone: ese plugin no compila contra
+  # el embedding v1 que Flutter ya eliminó.
+  flutter_timezone: ^5.1.1
   supabase_flutter: ^2.18.0
 
 dev_dependencies:

@@ -12,6 +12,8 @@ import 'data/usuarios_repository.dart';
 import 'data/usuarios_supabase_repository.dart';
 import 'screens/app_shell.dart';
 import 'screens/principal.dart';
+import 'services/notificaciones_locales_handler.dart';
+import 'services/notificaciones_locales_service.dart';
 import 'theme/app_theme.dart';
 
 /// SPEC 18. Las credenciales llegan por `--dart-define` y son obligatorias: sin
@@ -39,11 +41,16 @@ Future<void> main() async {
   // como siempre: son singletons que el shell recibe, y armarlos dentro del
   // `builder` de `Principal` los volvería a crear en cada evento de sesión.
   final cliente = clienteSupabase!;
+  final pedidosRepo = PedidosProductosSupabaseRepository(cliente: cliente);
+  final apartadosRepo = ApartadosSupabaseRepository(cliente: cliente);
+  final manualidadesRepo = ManualidadesSupabaseRepository(cliente: cliente);
+  final usuariosRepo = UsuariosSupabaseRepository(cliente: cliente);
+
   final shell = AppShell(
-    pedidosProductos: PedidosProductosSupabaseRepository(cliente: cliente),
-    apartados: ApartadosSupabaseRepository(cliente: cliente),
-    manualidades: ManualidadesSupabaseRepository(cliente: cliente),
-    usuarios: UsuariosSupabaseRepository(cliente: cliente),
+    pedidosProductos: pedidosRepo,
+    apartados: apartadosRepo,
+    manualidades: manualidadesRepo,
+    usuarios: usuariosRepo,
     // SPEC 22 §5.4: el diálogo de confirmación lo construye `HomeScreen` con
     // su propio contexto y se cierra antes de llegar acá; esto es solo el
     // efecto. No hay `Navigator`: el `Principal` cambia al `LoginScreen` solo
@@ -55,6 +62,28 @@ Future<void> main() async {
     },
   );
 
+  final navigatorKey = GlobalKey<NavigatorState>();
+  NotificacionesLocalesHandler? handler;
+
+  // SPEC 24: Reprogramar notificación diaria al iniciar la app
+  try {
+    handler = NotificacionesLocalesHandler(
+      service: NotificacionesLocalesService.porDefecto(
+        repositorio: pedidosRepo,
+      ),
+      navigatorKey: navigatorKey,
+    );
+    // Configurar callback en el servicio
+    final notificaciones = handler.service;
+    // Sobrescribir callback para navegación (usamos el handler)
+    // Reinstanciamos con callback? más fácil: pasamos directamente
+    await handler.inicializar();
+    await handler.verificarLanzamiento();
+    await notificaciones.programarNotificacionDiaria();
+  } catch (e) {
+    // No bloquear arranque si falla notificación
+  }
+
   // SPEC 22 §5.3: este es el único camino de arranque con sesión, y por eso
   // construye su `MaterialApp` propio en vez de pasar por `MainApp`. La
   // asimetría es deliberada —`main()` con login, `MainApp` sin él— y es la
@@ -64,6 +93,7 @@ Future<void> main() async {
   runApp(
     MaterialApp(
       theme: buildAppTheme(),
+      navigatorKey: navigatorKey,
       home: Principal(cliente: cliente, hijo: shell),
     ),
   );
@@ -83,19 +113,24 @@ class MainApp extends StatelessWidget {
     this.apartados,
     this.manualidades,
     this.usuarios,
+    this.navegadorKey,
   });
 
   final PedidosProductosRepository? repositorio;
   final ApartadosRepository? apartados;
   final ManualidadesRepository? manualidades;
   final UsuariosRepository? usuarios;
+  final GlobalKey<NavigatorState>? navegadorKey;
 
   @override
   Widget build(BuildContext context) {
+    final pedidosRepo =
+        repositorio ?? const PedidosProductosMockRepository();
     return MaterialApp(
       theme: buildAppTheme(),
+      navigatorKey: navegadorKey,
       home: AppShell(
-        pedidosProductos: repositorio ?? const PedidosProductosMockRepository(),
+        pedidosProductos: pedidosRepo,
         apartados: apartados ?? const ApartadosMockRepository(),
         manualidades: manualidades ?? const ManualidadesMockRepository(),
         usuarios: usuarios ?? UsuariosMockRepository(),

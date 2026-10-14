@@ -43,6 +43,7 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+/android/build/
 
 # Widget Preview related
 .widget_preview/
@@ -52,6 +53,11 @@ app.*.map.json
 # Secretos (variables de entorno de Supabase)
 .env
 .env.*
+
+# Firma del release de Android: la llave y sus contraseñas nunca se versionan
+android/key.properties
+*.jks
+*.keystore
 
 # Git worktrees (managed separately)
 .worktrees/
