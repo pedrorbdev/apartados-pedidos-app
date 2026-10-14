@@ -38,7 +38,7 @@ class _ApartadoDetalleScreenState extends State<ApartadoDetalleScreen>
   late final List<Abono> _abonosInicial;
   bool _camposModificados = false;
   bool _intentoGuardar = false;
-  late final bool _liquidadoAlAbrir;
+  late final bool _cerradoAlAbrir;
 
   // null cuando el total cubre lo ya abonado; el mensaje se muestra en el
   // SnackBar y la barra de "Total del apartado" lleva una versión de una línea.
@@ -71,12 +71,12 @@ class _ApartadoDetalleScreenState extends State<ApartadoDetalleScreen>
   Apartado get _vista => _apartado.copyWith(vencimiento: _vencimiento);
 
   // El sello se escribe una sola vez: el día en que el saldo pasa de un valor
-  // pendiente a cero. Un apartado que ya venía liquidado al abrir conserva el
+  // pendiente a cero. Un apartado que ya venía cerrado al abrir conserva el
   // sello que tenía, o su ausencia, y no se re-data.
   DateTime? get _fechaCierreAlGuardar {
     final sello = _apartado.fechaCierre;
     if (sello != null) return sello;
-    if (_liquidadoAlAbrir || !_apartado.esCerrado) return null;
+    if (_cerradoAlAbrir || !_apartado.esCerrado) return null;
     return DateTime.now();
   }
 
@@ -101,7 +101,7 @@ class _ApartadoDetalleScreenState extends State<ApartadoDetalleScreen>
   void initState() {
     super.initState();
     _apartado = widget.apartado;
-    _liquidadoAlAbrir = _apartado.esCerrado;
+    _cerradoAlAbrir = _apartado.esCerrado;
     _vencimiento = _apartado.vencimiento;
     _vencimientoInicial = _vencimiento;
     _clienteController = TextEditingController(text: _apartado.cliente);
@@ -691,15 +691,15 @@ class _ResumenFinancieroCard extends StatelessWidget {
               destacado: true,
               color: AppColors.primary,
             ),
-            if (apartado.estado == ApartadoEstado.liquidado) ...[
+            if (saldo == 0) ...[
               const SizedBox(height: 8),
               const _AvisoResumen(
-                texto: 'El apartado está liquidado.',
+                texto: 'El apartado quedó saldado.',
                 color: AppColors.primary,
                 icono: Icons.check_circle_outline,
               ),
             ],
-            if (apartado.estado == ApartadoEstado.retrasado) ...[
+            if (saldo > 0 && apartado.estado == ApartadoEstado.retrasado) ...[
               const SizedBox(height: 8),
               _AvisoResumen(
                 texto:

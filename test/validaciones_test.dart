@@ -633,7 +633,7 @@ void main() {
       expect(completado.estadoEfectivo, EstadoManualidad.completado);
     });
 
-    test('el saldo cubierto deja el trabajo en estado pagado', () {
+    test('el saldo cubierto no cambia el estado del trabajo', () {
       final manualidad = manualidadConFecha(DateTime(2027, 12, 1)).copyWith(
         productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
         anticipo: 150.0,
@@ -642,35 +642,36 @@ void main() {
 
       expect(manualidad.saldo, 0);
       expect(manualidad.estaPagado, isTrue);
-      expect(manualidad.estadoEfectivo, EstadoManualidad.pagado);
+      expect(manualidad.estadoEfectivo, EstadoManualidad.pendiente);
       expect(
         manualidad.estado,
         EstadoManualidad.pendiente,
-        reason: 'el pagado es derivado, no se guarda en el registro',
+        reason: 'el pagado no es un estado del listado ni se guarda',
       );
     });
 
-    test('un saldo a favor del cliente también cuenta como pagado', () {
+    test('un saldo a favor del cliente también cuenta como saldo cubierto', () {
       final manualidad = manualidadConFecha(DateTime(2027, 12, 1)).copyWith(
         productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
         anticipo: 500.0,
       );
 
       expect(manualidad.estaPagado, isTrue);
-      expect(manualidad.estadoEfectivo, EstadoManualidad.pagado);
+      expect(manualidad.estadoEfectivo, EstadoManualidad.pendiente);
     });
 
-    test('el pagado le gana al retraso por fecha', () {
+    test('el retraso por fecha gana sobre el saldo cubierto', () {
       final manualidad = manualidadConFecha(DateTime(2014, 6, 1)).copyWith(
         productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
         anticipo: 450.0,
       );
 
       expect(manualidad.esPendienteVencido, isTrue);
-      expect(manualidad.estadoEfectivo, EstadoManualidad.pagado);
+      expect(manualidad.estaPagado, isTrue);
+      expect(manualidad.estadoEfectivo, EstadoManualidad.retrasado);
     });
 
-    test('entregado y cancelado ganan sobre el pagado', () {
+    test('entregado y cancelado ganan sobre el saldo cubierto', () {
       final liquidado = manualidadConFecha(DateTime(2027, 12, 1)).copyWith(
         productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
         anticipo: 450.0,
@@ -687,7 +688,7 @@ void main() {
       );
     });
 
-    test('completado gana sobre el pagado', () {
+    test('completado gana sobre el saldo cubierto', () {
       // Igual que con el retraso, si la producción terminó el dinero deja de
       // decidir el estado: el badge solo tiene un lugar para una cosa.
       final completado = manualidadConFecha(DateTime(2027, 12, 1)).copyWith(
@@ -710,14 +711,14 @@ void main() {
       expect(manualidad.estadoEfectivo, EstadoManualidad.pendiente);
     });
 
-    test('el switch manual de pagado también produce el estado Pagado', () {
+    test('el switch manual de pagado cubre el saldo sin cambiar el estado', () {
       final pagada = manualidadConFecha(DateTime(2027, 12, 1)).copyWith(
         productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
         pagado: true,
       );
 
       expect(pagada.estaPagado, isTrue);
-      expect(pagada.estadoEfectivo, EstadoManualidad.pagado);
+      expect(pagada.estadoEfectivo, EstadoManualidad.pendiente);
     });
 
     test('un trabajo pagado nunca queda con saldo pendiente', () {
@@ -763,7 +764,7 @@ void main() {
         abonos: [Abono(fecha: DateTime(2026), monto: 1200)],
       );
       expect(iguala.saldo, 0);
-      expect(iguala.estado, ApartadoEstado.liquidado);
+      expect(iguala.esCerrado, isTrue);
 
       final supera = apartadoConProductos(
         const [ProductoApartado(nombre: 'Licuadora', costo: 1200)],
@@ -772,7 +773,7 @@ void main() {
       expect(supera.saldo, 0);
     });
 
-    test('el estado del apartado sale del saldo y del vencimiento', () {
+    test('el estado del apartado sale del vencimiento, no del saldo', () {
       final productos = const [
         ProductoApartado(nombre: 'Licuadora', costo: 1200),
       ];
@@ -784,6 +785,7 @@ void main() {
         vencimiento: DateTime.now().add(const Duration(days: 30)),
       );
       expect(activo.estado, ApartadoEstado.activo);
+      expect(activo.esCerrado, isFalse);
 
       final retrasado = apartadoConProductos(
         productos,
@@ -791,13 +793,25 @@ void main() {
         vencimiento: DateTime.now().subtract(const Duration(days: 1)),
       );
       expect(retrasado.estado, ApartadoEstado.retrasado);
+      expect(retrasado.esCerrado, isFalse);
 
-      final liquidado = apartadoConProductos(
+      // Con el saldo cubierto el apartado cierra, pero el badge sigue leyendo
+      // el vencimiento: no hay un estado visible de saldo cubierto.
+      final saldadoYVencido = apartadoConProductos(
         productos,
         abonos: [Abono(fecha: DateTime(2026), monto: 1200)],
         vencimiento: DateTime.now().subtract(const Duration(days: 1)),
       );
-      expect(liquidado.estado, ApartadoEstado.liquidado);
+      expect(saldadoYVencido.estado, ApartadoEstado.retrasado);
+      expect(saldadoYVencido.esCerrado, isTrue);
+
+      final saldadoAlDia = apartadoConProductos(
+        productos,
+        abonos: [Abono(fecha: DateTime(2026), monto: 1200)],
+        vencimiento: DateTime.now().add(const Duration(days: 30)),
+      );
+      expect(saldadoAlDia.estado, ApartadoEstado.activo);
+      expect(saldadoAlDia.esCerrado, isTrue);
     });
 
     test('el vencimiento por defecto suma dos meses', () {
@@ -938,13 +952,13 @@ void main() {
       expect(vencido.estado, ApartadoEstado.retrasado);
       expect(vencido.esCerrado, isFalse);
 
-      final liquidado = apartadoConProductos(
+      final saldado = apartadoConProductos(
         productos,
         abonos: [Abono(fecha: DateTime(2026, 9, 18), monto: 1200)],
         vencimiento: DateTime.now().add(const Duration(days: 30)),
       );
-      expect(liquidado.estado, ApartadoEstado.liquidado);
-      expect(liquidado.esCerrado, isTrue);
+      expect(saldado.estado, ApartadoEstado.activo);
+      expect(saldado.esCerrado, isTrue);
     });
 
     test('la purga también opera sobre manualidades', () {
@@ -2119,7 +2133,7 @@ void main() {
       expect(resultado?.resumenProductos, 'Licuadora y 2 más');
     });
 
-    testWidgets('un abono igual al total deja el apartado liquidado', (
+    testWidgets('un abono igual al total deja el apartado saldado', (
       tester,
     ) async {
       final resultado = await _crearApartado(tester, (tester) async {
@@ -2134,7 +2148,7 @@ void main() {
       expect(resultado?.total, 500);
       expect(resultado?.totalAbonado, 500);
       expect(resultado?.saldo, 0);
-      expect(resultado?.estado, ApartadoEstado.liquidado);
+      expect(resultado?.esCerrado, isTrue);
     });
 
     testWidgets('quitar el producto caro revalida el abono', (tester) async {
@@ -2336,10 +2350,10 @@ void main() {
         expect(apartado.saldo, fila.$2, reason: 'saldo de ${apartado.id}');
       }
 
-      // El estado depende del reloj, así que solo se fija el liquidado.
+      // El estado depende del reloj, así que solo se fija el cierre por saldo.
       for (final id in const ['A-003', 'A-007', 'A-011']) {
         final apartado = mockApartados.firstWhere((a) => a.id == id);
-        expect(apartado.estado, ApartadoEstado.liquidado, reason: id);
+        expect(apartado.esCerrado, isTrue, reason: id);
       }
     });
 
@@ -2416,24 +2430,27 @@ void main() {
       expect(find.text('Sin resultados'), findsOneWidget);
     });
 
-    testWidgets('los chips de estado siguen filtrando', (tester) async {
+    testWidgets('ya no hay chip de Liquidado y los chips siguen filtrando', (
+      tester,
+    ) async {
       await tester.pumpWidget(const MaterialApp(home: ApartadosScreen()));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(FilterChip, 'Liquidado'));
-      await tester.pumpAndSettle();
+      // El saldo cubierto ya no es un estado visible, así que el chip
+      // desaparece: los saldados viven en el historial.
+      expect(find.widgetWithText(FilterChip, 'Liquidado'), findsNothing);
 
-      // Los liquidados ya no viven en el listado principal: están en el
-      // historial, así que el chip queda devolviendo la lista vacía.
-      expect(find.text('Sin resultados'), findsOneWidget);
-      expect(find.text('Lucía Fernández'), findsNothing);
-      expect(find.text('Elena Vargas'), findsNothing);
-      expect(find.text('Carla Jiménez'), findsNothing);
-
-      await tester.tap(find.widgetWithText(FilterChip, 'Liquidado'));
+      await tester.tap(find.widgetWithText(FilterChip, 'Activo'));
       await tester.pumpAndSettle();
 
       expect(find.text('Rosa Méndez'), findsOneWidget);
+      expect(find.text('Carlos Ruiz'), findsNothing);
+
+      await tester.tap(find.widgetWithText(FilterChip, 'Activo'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Rosa Méndez'), findsOneWidget);
+      expect(find.text('Carlos Ruiz'), findsOneWidget);
     });
 
     testWidgets('el filtro por rango de fechas sigue funcionando', (
@@ -2781,7 +2798,7 @@ void main() {
       expect(find.text('El trabajo está pagado por completo.'), findsOneWidget);
     });
 
-    testWidgets('el abono que completa el saldo deja el trabajo pagado', (
+    testWidgets('el abono que completa el saldo no cambia el estado', (
       tester,
     ) async {
       await _abrirDetalleManualidad(tester, conSaldo());
@@ -2798,7 +2815,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(_badge(tester, 'Pagado'), findsOneWidget);
+      expect(_badge(tester, 'Pendiente'), findsOneWidget);
       expect(find.text('Estado de cuenta'), findsOneWidget);
       expect(find.text('Saldo pendiente'), findsNothing);
       expect(find.text('Agregar abono'), findsNothing);
@@ -2815,7 +2832,7 @@ void main() {
       );
       await _abrirDetalleManualidad(tester, liquidado);
 
-      expect(_badge(tester, 'Pagado'), findsOneWidget);
+      expect(_badge(tester, 'Pendiente'), findsOneWidget);
       expect(find.text('Agregar abono'), findsNothing);
 
       await tester.ensureVisible(find.byTooltip('Eliminar abono'));
@@ -3416,7 +3433,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(Card), findsNWidgets(5));
-      expect(find.byType(FilterChip), findsNWidgets(7));
+      expect(find.byType(FilterChip), findsNWidgets(6));
       for (final cliente in const [
         'Ana Torres',
         'Carlos Mendoza',
@@ -3649,7 +3666,7 @@ void main() {
       await _abrirDetalleApartado(tester, conSaldo());
 
       expect(chip('Activo'), findsOneWidget);
-      expect(find.text('El apartado está liquidado.'), findsNothing);
+      expect(find.text('El apartado quedó saldado.'), findsNothing);
       expect(find.textContaining('Venció el'), findsNothing);
       expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
       expect(find.byIcon(Icons.check_circle_outline), findsNothing);
@@ -3673,7 +3690,7 @@ void main() {
       expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
     });
 
-    testWidgets('un apartado liquidado avisa y ya no admite abonos', (
+    testWidgets('un apartado saldado avisa y ya no admite abonos', (
       tester,
     ) async {
       await _abrirDetalleApartado(
@@ -3683,13 +3700,15 @@ void main() {
         ),
       );
 
-      expect(chip('Liquidado'), findsOneWidget);
+      // El saldo cubierto ya no es un estado visible: el badge lee el
+      // vencimiento (futuro), así que el apartado se ve Activo.
+      expect(chip('Activo'), findsOneWidget);
       expect(find.text('Estado de cuenta'), findsOneWidget);
       expect(find.text('Saldo pendiente'), findsNothing);
       expect(find.text('\$0.00'), findsOneWidget);
       expect(
         tester
-            .widget<Text>(find.text('El apartado está liquidado.'))
+            .widget<Text>(find.text('El apartado quedó saldado.'))
             .style
             ?.color,
         AppColors.primary,
@@ -3807,7 +3826,7 @@ void main() {
       expect(chip('Activo'), findsOneWidget);
     });
 
-    testWidgets('el chip se recalcula al cubrir el saldo y al deshacerlo', (
+    testWidgets('el aviso de saldo cubierto aparece y desaparece con el abono', (
       tester,
     ) async {
       await _abrirDetalleApartado(tester, conSaldo());
@@ -3817,8 +3836,10 @@ void main() {
       await tester.pumpAndSettle();
       await _tappingGuardar(tester, 'Guardar');
 
-      expect(chip('Liquidado'), findsOneWidget);
-      expect(find.text('El apartado está liquidado.'), findsOneWidget);
+      // El badge no cambia: el saldo cubierto no es un estado. Lo que cambia
+      // es el aviso financiero y la disponibilidad de agregar abonos.
+      expect(chip('Activo'), findsOneWidget);
+      expect(find.text('El apartado quedó saldado.'), findsOneWidget);
       expect(find.text('Agregar abono'), findsNothing);
       expect(find.byTooltip('Eliminar abono'), findsNWidgets(2));
 
@@ -3837,7 +3858,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(chip('Activo'), findsOneWidget);
-      expect(find.text('El apartado está liquidado.'), findsNothing);
+      expect(find.text('El apartado quedó saldado.'), findsNothing);
       expect(find.text('Agregar abono'), findsOneWidget);
     });
 
@@ -4395,19 +4416,32 @@ void main() {
       );
     });
 
-    testWidgets('el chip Pagado filtra los trabajos con el saldo cubierto', (
+    testWidgets('el saldo cubierto ya no agrega un chip Pagado', (
       tester,
     ) async {
+      mockManualidades.insert(
+        0,
+        manualidadConFecha(DateTime(2030, 1, 1)).copyWith(
+          cliente: 'Cliente sin chip',
+          anticipo: 450.0,
+          productos: const [ProductoManualidad(nombre: 'Vaso', costo: 450)],
+        ),
+      );
       await abrirLista(tester);
 
-      await tappingChip(tester, 'Pagado');
-
-      // Carlos va por anticipo y Elena por el switch manual; Lucía también
-      // tiene el saldo cubierto pero su producción ya terminó.
-      expect(find.text('Carlos Mendoza'), findsOneWidget);
-      expect(find.text('Elena Castro'), findsOneWidget);
-      expect(find.text('Lucía Fernández'), findsNothing);
-      expect(find.text('Ana Torres'), findsNothing);
+      expect(find.widgetWithText(FilterChip, 'Pagado'), findsNothing);
+      // Con el saldo cubierto el trabajo sigue mostrando su estado real: sin
+      // fecha vencida y sin producción terminada, es Pendiente.
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Cliente sin chip'),
+            matching: find.byType(Card),
+          ),
+          matching: find.text('Pendiente'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('el chip Completado no absorbe los trabajos vencidos', (
@@ -5809,7 +5843,7 @@ void main() {
       expect(find.byType(HistorialApartadosScreen), findsOneWidget);
     });
 
-    testWidgets('el listado principal ya no muestra los liquidados', (
+    testWidgets('el listado principal ya no muestra los saldados', (
       tester,
     ) async {
       await abrirListado(tester);
@@ -5820,7 +5854,7 @@ void main() {
       expect(find.text('Rosa Méndez'), findsOneWidget);
     });
 
-    testWidgets('lista los liquidados y deja fuera los abiertos', (
+    testWidgets('lista los saldados y deja fuera los abiertos', (
       tester,
     ) async {
       await abrirHistorial(tester);
@@ -5956,13 +5990,16 @@ void main() {
       expect(find.text('Elena Vargas'), findsNothing);
     });
 
-    testWidgets('el historial no tiene chips de estado', (tester) async {
+    testWidgets('el historial no tiene chips de estado de filtro', (
+      tester,
+    ) async {
       await abrirHistorial(tester);
 
       expect(find.byType(FilterChip), findsNothing);
       expect(find.byType(ChoiceChip), findsNothing);
-      expect(find.text('Activo'), findsNothing);
-      expect(find.text('Retrasado'), findsNothing);
+      // Los saldados ya no se rotulan "Liquidado": la card muestra el estado
+      // real según el vencimiento.
+      expect(find.text('Liquidado'), findsNothing);
     });
 
     testWidgets('el rango lee la fecha de cierre y no el vencimiento', (
@@ -6026,7 +6063,9 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('Usa este espacio para revisar los apartados liquidados'),
+        find.text(
+          'Usa este espacio para revisar los apartados con el saldo cubierto',
+        ),
         findsOneWidget,
       );
       expect(find.text('Quitar filtros'), findsNothing);
@@ -6137,7 +6176,7 @@ void main() {
       expect(find.text('Registrado por: Ana Gómez'), findsOneWidget);
       expect(find.text('tmp-d1 · Creado el 01/09/2026'), findsOneWidget);
       expect(find.text('Cerrado el 20/09/2026'), findsOneWidget);
-      expect(find.text('Liquidado'), findsOneWidget);
+      expect(find.text('Activo'), findsOneWidget);
 
       expect(find.text('Resumen financiero'), findsOneWidget);
       expect(find.text('Total'), findsOneWidget);
@@ -6188,10 +6227,10 @@ void main() {
       expect(find.text('tmp-d3 · Creado el 01/09/2026'), findsOneWidget);
       expect(find.text('Sin fecha de cierre'), findsOneWidget);
       expect(find.text('Sin teléfono'), findsOneWidget);
-      expect(find.text('Liquidado'), findsOneWidget);
+      expect(find.text('Activo'), findsOneWidget);
     });
 
-    testWidgets('muestra el aviso de liquidado y no el de vencido', (
+    testWidgets('muestra el aviso de saldo cubierto y no el de vencido', (
       tester,
     ) async {
       await abrirDetalle(
@@ -6201,7 +6240,7 @@ void main() {
 
       expect(find.text('Estado de cuenta'), findsOneWidget);
       expect(find.text('\$0.00'), findsOneWidget);
-      expect(find.text('El apartado está liquidado.'), findsOneWidget);
+      expect(find.text('El apartado quedó saldado.'), findsOneWidget);
       expect(find.textContaining('Venció'), findsNothing);
     });
 

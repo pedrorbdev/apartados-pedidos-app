@@ -5,14 +5,7 @@ import '../theme/app_colors.dart';
 import 'abono.dart';
 import 'producto_manualidad.dart';
 
-enum EstadoManualidad {
-  pendiente,
-  completado,
-  pagado,
-  retrasado,
-  entregado,
-  cancelado,
-}
+enum EstadoManualidad { pendiente, completado, retrasado, entregado, cancelado }
 
 const Object _sinCambio = Object();
 
@@ -23,8 +16,6 @@ extension EstadoManualidadLabel on EstadoManualidad {
         return 'Pendiente';
       case EstadoManualidad.completado:
         return 'Completado';
-      case EstadoManualidad.pagado:
-        return 'Pagado';
       case EstadoManualidad.entregado:
         return 'Entregado';
       case EstadoManualidad.retrasado:
@@ -179,23 +170,24 @@ class Manualidad {
     return esDiaAnterior(fechaEntrega, ahoraEnZonaBase());
   }
 
-  // El estado Pagado nunca se guarda en el campo `estado`: se deriva del saldo
-  // para que volver atrás sea automático (borrar un abono, subir el costo de un
-  // producto o destapar la fecha de entrega devuelven el trabajo a su estado)
-  // y para que no pueda quedar pegado en el registro. El switch manual de
-  // `pagado` también cuenta: al estar encendido `saldo` ya devuelve 0.
+  // El saldo cubierto no es un estado del listado —el badge sigue el flujo
+  // Pendiente/Completado/Retrasado— pero sí manda en la parte financiera: con el
+  // saldo en cero no hay nada más que cobrar. Se deriva del saldo para que
+  // volver atrás sea automático (borrar un abono, subir el costo de un producto
+  // o destapar la fecha de entrega lo devuelven a su estado). El switch manual
+  // de `pagado` también cuenta: al estar encendido `saldo` ya devuelve 0.
   bool get estaPagado {
     final saldoActual = saldo;
     return !esCerrado && saldoActual != null && saldoActual <= 0;
   }
 
-  // Cerrado > Completado > Pagado > Retrasado > estado.
-  // Completado le gana a Pagado por la misma razón que le gana a Retrasado: si
-  // la producción terminó, que el dinero ya haya entrado o no deja de importar.
+  // Cerrado > Completado > Retrasado > estado.
+  // Completado le gana a Retrasado por la misma razón que en el listado de
+  // pedidos: si la producción terminó, la fecha deja de importar. El saldo
+  // cubierto no cambia el estado (ver `estaPagado`).
   EstadoManualidad get estadoEfectivo {
     if (esCerrado) return estado;
     if (estado == EstadoManualidad.completado) return estado;
-    if (estaPagado) return EstadoManualidad.pagado;
     return esPendienteVencido ? EstadoManualidad.retrasado : estado;
   }
 }

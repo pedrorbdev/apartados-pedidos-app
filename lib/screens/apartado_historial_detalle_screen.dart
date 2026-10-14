@@ -186,7 +186,7 @@ class _ResumenFinancieroCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             const _AvisoResumen(
-              texto: 'El apartado está liquidado.',
+              texto: 'El apartado quedó saldado.',
               color: AppColors.primary,
               icono: Icons.check_circle_outline,
             ),

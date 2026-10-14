@@ -9,8 +9,7 @@ import 'producto_apartado.dart';
 
 enum ApartadoEstado {
   activo('Activo'),
-  retrasado('Retrasado'),
-  liquidado('Liquidado');
+  retrasado('Retrasado');
 
   const ApartadoEstado(this.label);
 
@@ -119,17 +118,18 @@ class Apartado {
   // El día de vencimiento entero sigue Activo; Retrasado empieza al día
   // siguiente. La comparación es por día de calendario y por el reloj de la
   // zona compartida, no por el del dispositivo (ver `reloj.dart`).
+  // El saldo cubierto no es un estado visible: solo decide si el apartado
+  // cierra (ver `esCerrado`).
   ApartadoEstado get estado {
-    if (saldo <= 0) {
-      return ApartadoEstado.liquidado;
-    }
     if (esDiaAnterior(vencimiento, ahoraEnZonaBase())) {
       return ApartadoEstado.retrasado;
     }
     return ApartadoEstado.activo;
   }
 
-  // En un apartado el estado nunca se guarda: se deriva del saldo, así que el
-  // historial tiene que leer el mismo criterio que el listado y el badge.
-  bool get esCerrado => estado == ApartadoEstado.liquidado;
+  // En un apartado el estado nunca se guarda: el cierre se deriva del saldo.
+  // Un saldo cubierto no cambia el badge (que lee `estado`), pero sí manda el
+  // apartado al historial, así que el listado y el historial tienen que leer
+  // este mismo criterio.
+  bool get esCerrado => saldo <= 0;
 }

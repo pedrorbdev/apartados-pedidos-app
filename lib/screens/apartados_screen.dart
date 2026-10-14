@@ -146,9 +146,10 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
       return coincideCliente &&
           coincideEstado &&
           coincideFecha &&
-          // Los liquidados viven en el historial, no en el listado principal. Este
-          // filtro no se mudó a la base: `esCerrado` sale de `saldo`, y `saldo`
-          // sale de sumar las dos tablas hijas, así que la base no puede aplicarlo.
+          // Los apartados con saldo cubierto viven en el historial, no en el
+          // listado principal. Este filtro no se mudó a la base: `esCerrado` sale
+          // de `saldo`, y `saldo` sale de sumar las dos tablas hijas, así que la
+          // base no puede aplicarlo.
           !apartado.esCerrado;
     }).toList();
   }

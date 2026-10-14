@@ -173,7 +173,8 @@ void main() {
 
   group('estado de Supabase en apartados', () {
     /// Con saldo pendiente, que es lo único que el listado muestra: la lista
-    /// aparta en Dart los liquidados, que son los del historial.
+    /// aparta en Dart los que tienen el saldo cubierto, que son los del
+    /// historial.
     Apartado apartadoDe(String id, {double saldo = 1000}) => Apartado(
       id: id,
       cliente: 'Ana',
@@ -400,7 +401,7 @@ class _FuenteControlada implements PedidosProductosRepository {
 /// La misma fuente de mentira para Apartados (SPEC 19). Implementa la interfaz
 /// completa del módulo, que son cuatro métodos: `listar` sin
 /// `incluirCerrados`, porque el historial de apartados no lo usa —no hay chips
-/// de estado, liquidado es el único terminal—.
+/// de estado, el saldo cubierto es el único criterio de cierre—.
 class _FuenteApartados implements ApartadosRepository {
   _FuenteApartados({List<Apartado>? datos}) : _datos = [...?datos];
 

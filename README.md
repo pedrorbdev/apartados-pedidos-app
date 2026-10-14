@@ -83,7 +83,7 @@ Flujo de estados:
 
 - Pendiente → Completado (producción terminada) → Entregado (entregado al cliente).
 - Retrasado (automático si se supera la fecha de entrega y no está "Entregado").
-- Pagado (automático en el instante en que el saldo llega a $0, con prioridad sobre Retrasado pero por debajo de Completado: si la producción ya terminó, el trabajo se sigue leyendo como Completado. El estado nunca se guarda, se recalcula del saldo, así que borrar un abono, subir el costo de un producto o destapar la fecha de entrega lo devuelve a Pendiente, Completado o Retrasado. Con el saldo cubierto el trabajo ya no admite abonos).
+- El saldo cubierto no agrega un estado propio: el badge sigue el flujo Pendiente/Completado/Retrasado y el vencimiento manda sobre el saldo (al revés que en el listado de pedidos, donde Pagado le gana a Retrasado). El switch manual "Pagado" del formulario se conserva como dato financiero —cubre el saldo— pero tampoco cambia el badge. Con el saldo cubierto el trabajo ya no admite abonos, y borrar un abono o subir el costo de un producto devuelve el saldo.
 - Cancelado.
 
 ### 3. Módulo de Apartados
@@ -103,7 +103,10 @@ Flujo de estados (estrictamente automático):
 
 - Activo (estado inicial).
 - Retrasado (automático al cumplirse los 2 meses si el saldo es mayor a $0).
-- Liquidado/Historial (automático en el instante en que el saldo pendiente llega a $0).
+
+El saldo cubierto no es un estado visible, pero cierra el apartado y lo envía
+al historial. La búsqueda, los avisos y la configuración de vencimiento usan la
+misma lógica para evaluar si un apartado está abierto o retrasado.
 
 El estado de los apartados no puede modificarse manualmente.
 
@@ -113,7 +116,7 @@ Para construir el backend en Supabase y el control de estado en Flutter, se debe
 
 - Auditoría de registros: toda inserción en la base de datos debe capturar automáticamente el ID del usuario autenticado (`auth.uid()`) y el `created_at`.
 - Transiciones automáticas de tiempo: se requerirán Cron Jobs (`pg_cron` en PostgreSQL/Supabase) o evaluaciones en tiempo de consulta que cambien automáticamente los estados a "Retrasado" cuando `fecha_actual > fecha_entrega_o_vencimiento`.
-- Gestión del historial: los registros pasan a la vista de "Historial" al ser Entregados, Cancelados o Liquidados; allí son de solo lectura (inmutables) y un proceso automático hace el borrado definitivo (hard delete) de los que lleven más de 3 semanas (21 días).
+- Gestión del historial: los registros pasan a la vista de "Historial" cuando su saldo queda cubierto (o por las reglas del módulo correspondiente). Allí son de solo lectura (inmutables) y un proceso automático hace el borrado definitivo (hard delete) de los que lleven más de 3 semanas (21 días).
 - Búsqueda y filtros: las consultas a Supabase deben incluir índices en los nombres de los clientes para búsquedas de texto eficientes, así como filtros rápidos por columna de estado.
 
 ## Confirmación de Cambios Sin Guardar

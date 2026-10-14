@@ -309,16 +309,14 @@ class _ManualidadDetalleScreenState extends State<ManualidadDetalleScreen>
       );
       return;
     }
-    final estadoAntes = _manualidad.estadoEfectivo;
+    final estabaPagado = _manualidad.estaPagado;
     setState(
       () => _manualidad = _manualidad.copyWith(
         abonos: List<Abono>.from(_manualidad.abonos)..add(abono),
       ),
     );
     final monto = formatearMonto(abono.monto);
-    final sePago =
-        estadoAntes != EstadoManualidad.pagado &&
-        _manualidad.estadoEfectivo == EstadoManualidad.pagado;
+    final sePago = !estabaPagado && _manualidad.estaPagado;
     _mostrarAvisoExito(
       sePago
           ? 'Abono de $monto registrado. El trabajo quedó pagado por completo.'
@@ -384,7 +382,7 @@ class _ManualidadDetalleScreenState extends State<ManualidadDetalleScreen>
         estado: nuevoEstado,
         // Solo las transiciones terminales sellan la fecha de cierre: es la
         // que después ordena y purga el historial. Completado es producción
-        // terminada, el trabajo sigue abierto, y Pagado es derivado.
+        // terminada y el trabajo sigue abierto.
         fechaCierre: nuevoEstado == EstadoManualidad.completado
             ? _manualidad.fechaCierre
             : DateTime.now(),

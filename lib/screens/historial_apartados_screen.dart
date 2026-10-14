@@ -10,14 +10,13 @@ import '../widgets/filtro_lista.dart';
 import '../widgets/validacion_pedido.dart';
 import 'apartado_historial_detalle_screen.dart';
 
-/// Vista de solo lectura de los apartados liquidados. Es el espejo de
+/// Vista de solo lectura de los apartados con saldo cubierto. Es el espejo de
 /// [ApartadosScreen] con la fuente invertida: en lugar de excluir los cerrados,
 /// la pantalla los muestra. Al abrir purga los que llevan más de 21 días en el
 /// historial.
 ///
-/// No tiene chips de estado: el único estado de un apartado liquidado es
-/// `liquidado`, así que un chip sería un filtro de un solo valor y el estado ya
-/// se lee en el chip de cada card.
+/// No tiene chips de estado: no hay un estado único que justifique un filtro
+/// de un solo valor y el estado ya se lee en el chip de cada card.
 class HistorialApartadosScreen extends StatefulWidget {
   const HistorialApartadosScreen({
     super.key,
@@ -373,7 +372,7 @@ class _ListaVacia extends StatelessWidget {
         : 'Todavía no hay apartados en el historial';
     final mensaje = hayFiltros
         ? 'Prueba con otro cliente o producto.'
-        : 'Usa este espacio para revisar los apartados liquidados';
+        : 'Usa este espacio para revisar los apartados con el saldo cubierto';
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),

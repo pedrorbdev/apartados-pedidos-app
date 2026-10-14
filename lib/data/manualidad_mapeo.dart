@@ -31,10 +31,9 @@ const String selectConHijos =
     '$columnasManualidad, productos_manualidades($columnasProducto), '
     'abonos_manualidades($columnasAbono)';
 
-/// Estados que admite la columna `estado`. `pagado` no está y no puede estar:
-/// sale del saldo ([Manualidad.estaPagado]) y jamás se persiste. `retrasado`
-/// tampoco se elige con un botón, pero se admite para no reventar una fila
-/// editada a mano desde el panel.
+/// Estados que admite la columna `estado`. El saldo cubierto no es un estado y
+/// no hay nada que persistir por él. `retrasado` tampoco se elige con un botón,
+/// pero se admite para no reventar una fila editada a mano desde el panel.
 const Map<String, EstadoManualidad> _estados = {
   'pendiente': EstadoManualidad.pendiente,
   'completado': EstadoManualidad.completado,
@@ -53,12 +52,7 @@ EstadoManualidad estadoDesdeTexto(Object? valor) {
   return estado;
 }
 
-String textoDeEstado(EstadoManualidad estado) => switch (estado) {
-  EstadoManualidad.pagado => throw StateError(
-    'El estado Pagado se deriva del saldo y no se persiste',
-  ),
-  _ => estado.name,
-};
+String textoDeEstado(EstadoManualidad estado) => estado.name;
 
 /// `numeric` vuelve de PostgREST como `int` cuando llega sin decimales y como
 /// `double` cuando los trae, así que hay que pasar por `num` y no por uno de los
