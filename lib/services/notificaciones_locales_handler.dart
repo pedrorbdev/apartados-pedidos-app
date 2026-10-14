@@ -12,7 +12,10 @@ class NotificacionesLocalesHandler {
     required this.service,
     this.navigatorKey,
   }) {
-    _configurarNavegacion();
+    // El servicio avisa por acá cuando tocan la notificación. Asignación
+    // tipada a propósito: el `(service as dynamic)` anterior se rompía callado
+    // si el campo cambiaba de nombre.
+    service.onNotificationTapped = _navegarDesdePayload;
   }
 
   final NotificacionesLocalesService service;
@@ -21,13 +24,6 @@ class NotificacionesLocalesHandler {
   Future<void> inicializar() async {
     await service.inicializar();
     await service.solicitarPermisos();
-  }
-
-  void _configurarNavegacion() {
-    // Reconfiguramos el servicio para que use el handler de navegación
-    (service as dynamic).onNotificationTapped = (String? payload) {
-      _navegarDesdePayload(payload);
-    };
   }
 
   /// Revisa si la app fue lanzada desde una notificación (cold start).

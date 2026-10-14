@@ -8,8 +8,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- SPEC 24 Decisión 5: no se piden SCHEDULE_EXACT_ALARM ni USE_EXACT_ALARM.
+         El recordatorio diario se programa en modo inexacto
+         (`AndroidScheduleMode.inexactAllowWhileIdle`) y acepta el posible
+         retraso de Doze; pedir alarmas exactas no aportaba y USE_EXACT_ALARM
+         no le corresponde a esta categoría de app. -->
 
     <application
         android:label="Mercería Trinito"

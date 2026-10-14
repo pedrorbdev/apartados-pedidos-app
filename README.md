@@ -149,6 +149,19 @@ Checklist antes de enviar un APK:
 - El nombre que aparece bajo el ícono en el launcher del teléfono es el `android:label` del manifiesto, hoy "Mercería Trinito". No es el `name:` de `pubspec.yaml` (el nombre del paquete Dart) ni el `applicationId` (el identificador interno, `com.example.pedidos_apartados_app`), que no cambian con el nombre comercial porque alteran la identidad de la app en el teléfono.
 - El APK se firma con las claves de depuración, que están atadas a la máquina que compiló. Si se regeneran, ninguna actualización podrá instalarse sobre una app ya instalada. Conviene generar una clave de firma propia antes de que el primer cliente instale la app.
 
+## Notificación Diaria (Recordatorio de Pedidos)
+
+SPEC 24. Al abrir la app se calcula cuántos pedidos vencen entre hoy y el domingo y, si hay al menos uno, se programa un recordatorio local diario a las 9:00 AM con el texto "Tienes X pedidos que se entregan esta semana". Tocar la notificación abre la lista de pedidos filtrada por "esta semana".
+
+El reprogramado es un efecto de arranque que **no bloquea la interfaz**: se lanza después del primer frame. Antes corría antes de `runApp` y, como programar implica leer los pedidos de Supabase, sin red la app se veía colgada en el splash hasta que el socket vencía. Ahora, si esa lectura falla o tarda (tiene un tope de 20 s), la app abre igual y el recordatorio se queda como estaba.
+
+Detalles que conviene no romper al tocar el manifiesto o el servicio:
+
+- El recordatorio se programa en modo **inexacto** (`AndroidScheduleMode.inexactAllowWhileIdle`), conforme a la Decisión 5 de la SPEC 24. Por eso el manifiesto **no** pide `SCHEDULE_EXACT_ALARM` ni `USE_EXACT_ALARM`: no le corresponden a esta categoría de app y el sistema puede retrasar la entrega unos minutos si el teléfono está en Doze (limitación aceptada por el spec). Volver al modo `exact` del plugin obligaría a declarar esos permisos y, en Android 12+, a que el usuario los conceda aparte de `POST_NOTIFICATIONS`.
+- El único permiso en tiempo de ejecución es `POST_NOTIFICATIONS` (Android 13+), que se pide al inicializar el servicio sin bloquear el uso de la app.
+- Android reprograma la notificación tras reiniciar el teléfono con el `ScheduledNotificationBootReceiver` de `flutter_local_notifications`, ya declarado en el manifiesto; no hay `MethodChannel` propio para boot.
+- El `id` de la notificación es fijo (`1001`) y se cancela antes de reprogramar, para no dejar duplicados.
+
 ## Diálogos de Confirmación
 
 - Toda acción que el usuario no pueda deshacer (eliminar un abono, cambiar el estado de un pedido, descartar cambios) debe confirmar mediante un diálogo con el diseño aquí definido. Es la única pieza autorizada: no se construyen `AlertDialog` sueltos en las pantallas.

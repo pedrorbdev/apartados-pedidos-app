@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'data/apartados_repository.dart';
@@ -63,26 +65,6 @@ Future<void> main() async {
   );
 
   final navigatorKey = GlobalKey<NavigatorState>();
-  NotificacionesLocalesHandler? handler;
-
-  // SPEC 24: Reprogramar notificación diaria al iniciar la app
-  try {
-    handler = NotificacionesLocalesHandler(
-      service: NotificacionesLocalesService.porDefecto(
-        repositorio: pedidosRepo,
-      ),
-      navigatorKey: navigatorKey,
-    );
-    // Configurar callback en el servicio
-    final notificaciones = handler.service;
-    // Sobrescribir callback para navegación (usamos el handler)
-    // Reinstanciamos con callback? más fácil: pasamos directamente
-    await handler.inicializar();
-    await handler.verificarLanzamiento();
-    await notificaciones.programarNotificacionDiaria();
-  } catch (e) {
-    // No bloquear arranque si falla notificación
-  }
 
   // SPEC 22 §5.3: este es el único camino de arranque con sesión, y por eso
   // construye su `MaterialApp` propio en vez de pasar por `MainApp`. La
@@ -97,6 +79,42 @@ Future<void> main() async {
       home: Principal(cliente: cliente, hijo: shell),
     ),
   );
+
+  // SPEC 24: la notificación diaria se programa **después** del primer frame,
+  // no antes de `runApp`. Antes se hacía en el arranque y como programar
+  // implica leer los pedidos de Supabase (`listar()`), sin red la app se veía
+  // colgada en el splash hasta que el socket vencía. `addPostFrameCallback`
+  // además deja el `Navigator` montado para la navegación del cold start.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(_programarNotificacionAlIniciar(pedidosRepo, navigatorKey));
+  });
+}
+
+/// SPEC 24 §8: reprograma el recordatorio diario sin bloquear la interfaz.
+///
+/// Se llama desde [main] tras el primer frame, así que
+/// [NotificacionesLocalesHandler.verificarLanzamiento] ya encuentra el
+/// `Navigator`. Cualquier fallo —permisos denegados, red caída, plugin— se
+/// traga a propósito: la app funciona igual, solo sin recordatorio. El
+/// `timeout` evita que un `listar()` que nunca contesta deje el `Future`
+/// pendiente para siempre.
+Future<void> _programarNotificacionAlIniciar(
+  PedidosProductosRepository repositorio,
+  GlobalKey<NavigatorState> navigatorKey,
+) async {
+  try {
+    final handler = NotificacionesLocalesHandler(
+      service: NotificacionesLocalesService.porDefecto(
+        repositorio: repositorio,
+      ),
+      navigatorKey: navigatorKey,
+    );
+    await handler.inicializar();
+    await handler.verificarLanzamiento();
+    await handler.reprogramar().timeout(const Duration(seconds: 20));
+  } catch (_) {
+    // Sin recordatorio si algo falla; no afecta al uso normal de la app.
+  }
 }
 
 /// La app **sin** sesión: los tres repositorios opcionales con default en

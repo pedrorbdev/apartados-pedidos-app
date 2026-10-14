@@ -207,6 +207,11 @@ class NotificacionesLocalesService {
       details,
       uiLocalNotificationDateInterpretation:
           UILocalNotificationDateInterpretation.absoluteTime,
+      // SPEC 24, Decisión 5: se acepta el pequeño retraso de Doze y no se piden
+      // alarmas exactas (`SCHEDULE_EXACT_ALARM`/`USE_EXACT_ALARM`). El default
+      // del plugin era `exact`, que exige permiso especial y en Android 12+ sin
+      // él la programación falla en silencio.
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       matchDateTimeComponents: DateTimeComponents.time,
       payload: '{"type":"$kTipoNotificacionPedidosSemana"}',
     );
