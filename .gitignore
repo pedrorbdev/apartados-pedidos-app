@@ -18,10 +18,8 @@ migrate_working_dir/
 *.iws
 .idea/
 
-# The .vscode folder contains launch configuration and tasks you configure in
 # VS Code which you may wish to be included in version control, so this line
 # is commented out by default.
-#.vscode/
 
 # Flutter/Dart/Pub related
 **/doc/api/
@@ -51,8 +49,6 @@ app.*.map.json
 .agents/*
 
 # Secretos (variables de entorno de Supabase)
-.env
-.env.*
 
 # Firma del release de Android: la llave y sus contraseñas nunca se versionan
 android/key.properties
@@ -65,3 +61,9 @@ android/key.properties
 # Salida de tool\generar_iconos.ps1 (el maestro branding\app_icon.png si se versiona)
 /branding/previsualizacion_iconos.png
 
+branch_structure.json
+temp_auto_push.bat
+temp_interactive_push.bat
+.gitignore
+config.bat
+node_modules
