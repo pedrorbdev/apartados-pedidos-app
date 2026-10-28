@@ -132,4 +132,14 @@ class Apartado {
   // apartado al historial, así que el listado y el historial tienen que leer
   // este mismo criterio.
   bool get esCerrado => saldo <= 0;
+
+  /// Rótulo del historial y de su detalle. Un apartado llega ahí porque su
+  /// saldo tocó cero, así que ahí nunca se lee "Activo" ni "Retrasado": se lee
+  /// "Liquidado", aunque el vencimiento todavía no haya llegado.
+  String get etiquetaHistorial => esCerrado ? 'Liquidado' : estado.label;
+
+  /// El ciruela de las acciones (el mismo del aviso "El apartado quedó
+  /// saldado"), no el carmesí de alerta con el que se pintan Activo y
+  /// Retrasado: en el historial el estado es un cierre, no un aviso.
+  Color get colorHistorial => esCerrado ? AppColors.primary : estado.color;
 }

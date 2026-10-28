@@ -307,7 +307,10 @@ class _ApartadoCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  _EstadoChip(estado: apartado.estado),
+                  _EstadoChip(
+                    texto: apartado.etiquetaHistorial,
+                    color: apartado.colorHistorial,
+                  ),
                 ],
               ),
               if (apartado.resumenProductos.isNotEmpty) ...[
@@ -420,20 +423,21 @@ class _ListaVacia extends StatelessWidget {
 }
 
 class _EstadoChip extends StatelessWidget {
-  const _EstadoChip({required this.estado});
+  const _EstadoChip({required this.texto, required this.color});
 
-  final ApartadoEstado estado;
+  final String texto;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: estado.color,
+        color: color,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
-        estado.label,
+        texto,
         style: const TextStyle(
           color: Colors.white,
           fontSize: 12,

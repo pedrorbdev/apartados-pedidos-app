@@ -26,7 +26,12 @@ class ApartadoHistorialDetalleScreen extends StatelessWidget {
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
-            child: Center(child: _EstadoBadge(estado: apartado.estado)),
+            child: Center(
+              child: _EstadoBadge(
+                texto: apartado.etiquetaHistorial,
+                color: apartado.colorHistorial,
+              ),
+            ),
           ),
         ],
       ),
@@ -449,20 +454,21 @@ class _FilaProducto extends StatelessWidget {
 }
 
 class _EstadoBadge extends StatelessWidget {
-  const _EstadoBadge({required this.estado});
+  const _EstadoBadge({required this.texto, required this.color});
 
-  final ApartadoEstado estado;
+  final String texto;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: estado.color,
+        color: color,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
-        estado.label,
+        texto,
         style: const TextStyle(
           color: Colors.white,
           fontSize: 12,

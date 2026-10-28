@@ -814,6 +814,39 @@ void main() {
       expect(saldadoAlDia.esCerrado, isTrue);
     });
 
+    test('el historial rotula Liquidado aunque el vencimiento no llegue', () {
+      final productos = const [
+        ProductoApartado(nombre: 'Licuadora', costo: 1200),
+      ];
+
+      final saldadoAlDia = apartadoConProductos(
+        productos,
+        abonos: [Abono(fecha: DateTime(2026), monto: 1200)],
+        vencimiento: DateTime.now().add(const Duration(days: 30)),
+      );
+      expect(saldadoAlDia.estado.label, 'Activo');
+      expect(saldadoAlDia.etiquetaHistorial, 'Liquidado');
+      expect(saldadoAlDia.colorHistorial, AppColors.primary);
+
+      final saldadoYVencido = apartadoConProductos(
+        productos,
+        abonos: [Abono(fecha: DateTime(2026), monto: 1200)],
+        vencimiento: DateTime.now().subtract(const Duration(days: 1)),
+      );
+      expect(saldadoYVencido.estado.label, 'Retrasado');
+      expect(saldadoYVencido.etiquetaHistorial, 'Liquidado');
+      expect(saldadoYVencido.colorHistorial, AppColors.primary);
+
+      // Fuera del historial el rótulo sigue siendo el del vencimiento.
+      final conSaldo = apartadoConProductos(
+        productos,
+        abonos: [Abono(fecha: DateTime(2026), monto: 400)],
+        vencimiento: DateTime.now().subtract(const Duration(days: 1)),
+      );
+      expect(conSaldo.etiquetaHistorial, conSaldo.estado.label);
+      expect(conSaldo.colorHistorial, conSaldo.estado.color);
+    });
+
     test('el vencimiento por defecto suma dos meses', () {
       expect(
         Apartado.vencimientoPorDefecto(DateTime(2026, 12, 31)),
@@ -5904,6 +5937,7 @@ void main() {
       String sufijo, {
       String cliente = 'Cliente de prueba',
       DateTime? cierre,
+      DateTime? vencimiento,
       List<ProductoApartado> productos = const [
         ProductoApartado(nombre: 'Vaso', costo: 100),
         ProductoApartado(nombre: 'Llavero', costo: 50),
@@ -5913,7 +5947,8 @@ void main() {
       cliente: cliente,
       creadoPor: 'Test',
       fechaCreacion: DateTime.now().subtract(const Duration(days: 60)),
-      vencimiento: DateTime.now().subtract(const Duration(days: 30)),
+      vencimiento:
+          vencimiento ?? DateTime.now().subtract(const Duration(days: 30)),
       telefono: '555',
       productos: productos,
       abonos: [Abono(fecha: DateTime(2026, 9, 10), monto: 150)],
@@ -6140,9 +6175,36 @@ void main() {
 
       expect(find.byType(FilterChip), findsNothing);
       expect(find.byType(ChoiceChip), findsNothing);
-      // Los saldados ya no se rotulan "Liquidado": la card muestra el estado
-      // real según el vencimiento.
-      expect(find.text('Liquidado'), findsNothing);
+      // El rótulo de la card sí dice Liquidado; lo que no existe es el filtro.
+      expect(find.text('Liquidado'), findsWidgets);
+    });
+
+    testWidgets('las cards dicen Liquidado, no Activo ni Retrasado', (
+      tester,
+    ) async {
+      final ahora = DateTime.now();
+      mockApartados
+        ..clear()
+        ..addAll([
+          cerradoTmp(
+            'al-dia',
+            cliente: 'Pagado antes de vencer',
+            vencimiento: ahora.add(const Duration(days: 30)),
+            cierre: ahora,
+          ),
+          cerradoTmp(
+            'tarde',
+            cliente: 'Pagado con atraso',
+            vencimiento: ahora.subtract(const Duration(days: 30)),
+            cierre: ahora,
+          ),
+        ]);
+
+      await abrirHistorial(tester);
+
+      expect(find.text('Liquidado'), findsNWidgets(2));
+      expect(find.text('Activo'), findsNothing);
+      expect(find.text('Retrasado'), findsNothing);
     });
 
     testWidgets('el rango lee la fecha de cierre y no el vencimiento', (
@@ -6319,7 +6381,7 @@ void main() {
       expect(find.text('Registrado por: Ana Gómez'), findsOneWidget);
       expect(find.text('tmp-d1 · Creado el 01/09/2026'), findsOneWidget);
       expect(find.text('Cerrado el 20/09/2026'), findsOneWidget);
-      expect(find.text('Activo'), findsOneWidget);
+      expect(find.text('Liquidado'), findsOneWidget);
 
       expect(find.text('Resumen financiero'), findsOneWidget);
       expect(find.text('Total'), findsOneWidget);
@@ -6370,7 +6432,7 @@ void main() {
       expect(find.text('tmp-d3 · Creado el 01/09/2026'), findsOneWidget);
       expect(find.text('Sin fecha de cierre'), findsOneWidget);
       expect(find.text('Sin teléfono'), findsOneWidget);
-      expect(find.text('Activo'), findsOneWidget);
+      expect(find.text('Liquidado'), findsOneWidget);
     });
 
     testWidgets('muestra el aviso de saldo cubierto y no el de vencido', (
