@@ -65,3 +65,6 @@ android/key.properties
 # Salida de tool\generar_iconos.ps1 (el maestro branding\app_icon.png si se versiona)
 /branding/previsualizacion_iconos.png
 
+# Snapshots y logs del MCP de Playwright
+.playwright-mcp/
+

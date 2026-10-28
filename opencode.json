@@ -3,7 +3,7 @@
     "servers": {
       "playwright": {
         "type": "local",
-        "command": ["cmd", "/c", "npx", "-y", "@playwright/mcp@latest"]
+        "command": ["cmd", "/c", "npx", "-y", "@playwright/mcp@latest", "--browser", "msedge", "--user-data-dir", "C:\\src\\.opencode-edge-profile"]
       },
       "supabase": {
       "type": "remote",
