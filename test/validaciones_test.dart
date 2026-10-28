@@ -847,6 +847,19 @@ void main() {
       expect(conSaldo.colorHistorial, conSaldo.estado.color);
     });
 
+    test('solo Entregado y Cancelado son terminales', () {
+      // Los listados principales esconden sus chips porque un terminal vive en
+      // el historial; el historial los ofrece a mano.
+      expect(
+        EstadoPedido.values.where((e) => e.esTerminal),
+        [EstadoPedido.entregado, EstadoPedido.cancelado],
+      );
+      expect(
+        EstadoManualidad.values.where((e) => e.esTerminal),
+        [EstadoManualidad.entregado, EstadoManualidad.cancelado],
+      );
+    });
+
     test('el vencimiento por defecto suma dos meses', () {
       expect(
         Apartado.vencimientoPorDefecto(DateTime(2026, 12, 31)),
@@ -3466,7 +3479,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(Card), findsNWidgets(5));
-      expect(find.byType(FilterChip), findsNWidgets(7));
+      expect(find.byType(FilterChip), findsNWidgets(5));
       for (final cliente in const [
         'Ana Torres',
         'Carlos Mendoza',
@@ -4256,6 +4269,22 @@ void main() {
       expect(find.text('Cliente de prueba'), findsNothing);
     });
 
+    testWidgets('no ofrece chips de Entregado ni Cancelado', (tester) async {
+      // Esos dos estados ya están en el historial: en la lista devolverían
+      // siempre una lista vacía, así que sus chips viven solo allí.
+      await tester.pumpWidget(
+        const MaterialApp(home: PedidosProductosScreen()),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(ChoiceChip, 'Todos'), findsOneWidget);
+      for (final abierto in const ['Pendiente', 'Pagado', 'Retrasado']) {
+        expect(find.widgetWithText(ChoiceChip, abierto), findsOneWidget);
+      }
+      expect(find.widgetWithText(ChoiceChip, 'Entregado'), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'Cancelado'), findsNothing);
+    });
+
     testWidgets('ofrece quitar filtros cuando nada coincide', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(home: PedidosProductosScreen()),
@@ -4425,6 +4454,24 @@ void main() {
       await tappingChip(tester, 'Pendiente');
 
       expect(find.text('Cliente de prueba'), findsNothing);
+    });
+
+    testWidgets('no ofrece chips de Entregado ni Cancelado', (tester) async {
+      // El filtro por los dos terminales vive en el historial, donde sí hay
+      // registros con esos estados.
+      await abrirLista(tester);
+
+      expect(find.widgetWithText(FilterChip, 'Todos'), findsOneWidget);
+      for (final abierto in const [
+        'Pendiente',
+        'Completado',
+        'Retrasado',
+        'Pagado',
+      ]) {
+        expect(find.widgetWithText(FilterChip, abierto), findsOneWidget);
+      }
+      expect(find.widgetWithText(FilterChip, 'Entregado'), findsNothing);
+      expect(find.widgetWithText(FilterChip, 'Cancelado'), findsNothing);
     });
 
     testWidgets('el badge de la tarjeta se recalcula con la fecha vencida', (

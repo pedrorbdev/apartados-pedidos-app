@@ -16,6 +16,12 @@ extension EstadoPedidoLabel on EstadoPedido {
   };
 
   Color get color => AppColors.alert;
+
+  /// Entregado y Cancelado cierran el pedido y lo mandan al historial: no se
+  /// ofrecen como filtro en el listado principal porque ahí siempre
+  /// devolverían una lista vacía.
+  bool get esTerminal =>
+      this == EstadoPedido.entregado || this == EstadoPedido.cancelado;
 }
 
 const Object _sinCambio = Object();

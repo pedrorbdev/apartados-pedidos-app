@@ -321,7 +321,9 @@ class _PedidosProductosScreenState extends State<PedidosProductosScreen> {
               child: Row(
                 children: [
                   _chipEstado(null, 'Todos'),
-                  ...EstadoPedido.values.map((e) => _chipEstado(e, e.label)),
+                  ...EstadoPedido.values
+                      .where((e) => !e.esTerminal)
+                      .map((e) => _chipEstado(e, e.label)),
                   IconButton(
                     onPressed: _seleccionarRango,
                     tooltip: 'Filtrar por fechas',

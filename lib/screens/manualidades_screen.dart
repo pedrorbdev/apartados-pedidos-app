@@ -105,9 +105,9 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
           (!m.fechaEntrega.isBefore(_rango!.start) &&
               !m.fechaEntrega.isAfter(_rango!.end));
       final coincidePagado = !_filtroPagado || _esPendientePagada(m);
-      // Los cerrados viven en el historial:listarlos aquí los duplicaría.
-      // Los chips de Entregado y Cancelado se quedan y devuelven vacío, igual
-      // que en el listado de pedidos.
+      // Los cerrados viven en el historial: listarlos aquí los duplicaría.
+      // Por eso tampoco hay chips de Entregado ni Cancelado: el filtro por esos
+      // dos estados vive en el historial.
       return !m.esCerrado &&
           coincideBusqueda &&
           coincideEstado &&
@@ -198,7 +198,8 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
                 child: Row(
                   children: [
                     _chip(null),
-                    for (final estado in EstadoManualidad.values) _chip(estado),
+                    for (final estado in EstadoManualidad.values)
+                      if (!estado.esTerminal) _chip(estado),
                     _chipPagado(),
                     IconButton(
                       onPressed: _seleccionarRango,

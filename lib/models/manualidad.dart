@@ -26,6 +26,12 @@ extension EstadoManualidadLabel on EstadoManualidad {
   }
 
   Color get color => AppColors.alert;
+
+  /// Entregado y Cancelado cierran el trabajo y lo mandan al historial: no se
+  /// ofrecen como filtro en el listado principal porque ahí siempre
+  /// devolverían una lista vacía.
+  bool get esTerminal =>
+      this == EstadoManualidad.entregado || this == EstadoManualidad.cancelado;
 }
 
 class Manualidad {
