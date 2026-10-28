@@ -3433,7 +3433,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(Card), findsNWidgets(5));
-      expect(find.byType(FilterChip), findsNWidgets(6));
+      expect(find.byType(FilterChip), findsNWidgets(7));
       for (final cliente in const [
         'Ana Torres',
         'Carlos Mendoza',
@@ -4416,7 +4416,7 @@ void main() {
       );
     });
 
-    testWidgets('el saldo cubierto ya no agrega un chip Pagado', (
+    testWidgets('el filtro Pagado se puede activar y desactivar', (
       tester,
     ) async {
       mockManualidades.insert(
@@ -4429,7 +4429,16 @@ void main() {
       );
       await abrirLista(tester);
 
-      expect(find.widgetWithText(FilterChip, 'Pagado'), findsNothing);
+      final chipPagado = find.widgetWithText(FilterChip, 'Pagado');
+      expect(chipPagado, findsOneWidget);
+      expect(tester.widget<FilterChip>(chipPagado).selected, isFalse);
+
+      await tappingChip(tester, 'Pagado');
+      expect(tester.widget<FilterChip>(chipPagado).selected, isTrue);
+
+      await tappingChip(tester, 'Pagado');
+      expect(tester.widget<FilterChip>(chipPagado).selected, isFalse);
+
       // Con el saldo cubierto el trabajo sigue mostrando su estado real: sin
       // fecha vencida y sin producción terminada, es Pendiente.
       expect(
@@ -4441,6 +4450,140 @@ void main() {
           matching: find.text('Pendiente'),
         ),
         findsOneWidget,
+      );
+    });
+
+    testWidgets('Pagado solo incluye pendiente o retrasado con saldo cero', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(900, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      Manualidad registro(
+        String id,
+        String cliente,
+        DateTime fecha, {
+        EstadoManualidad estado = EstadoManualidad.pendiente,
+        bool pagado = false,
+        List<Abono> abonos = const [],
+      }) => Manualidad(
+        id: 'tmp-spec25-$id',
+        cliente: cliente,
+        producto: 'Producto',
+        fechaEntrega: fecha,
+        estado: estado,
+        creadoPor: 'Test',
+        createdAt: DateTime(2026),
+        pagado: pagado,
+        abonos: abonos,
+        productos: const [ProductoManualidad(nombre: 'Producto', costo: 100)],
+      );
+
+      mockManualidades.insertAll(0, [
+        registro('pendiente', 'Pagada pendiente', DateTime(2030), pagado: true),
+        registro(
+          'retrasada',
+          'Pagada retrasada',
+          DateTime(2014),
+          abonos: [Abono(fecha: DateTime(2014), monto: 100)],
+        ),
+        registro(
+          'parcial',
+          'Parcial retrasada',
+          DateTime(2013),
+          abonos: [Abono(fecha: DateTime(2013), monto: 40)],
+        ),
+        registro('sin-abonos', 'Sin abonos retrasada', DateTime(2012)),
+        registro(
+          'saldo-negativo',
+          'Saldo negativo retrasada',
+          DateTime(2011),
+          abonos: [Abono(fecha: DateTime(2011), monto: 101)],
+        ),
+        registro(
+          'entregada',
+          'Entregada pagada',
+          DateTime(2030),
+          estado: EstadoManualidad.entregado,
+          pagado: true,
+        ),
+      ]);
+      await abrirLista(tester);
+
+      await tappingChip(tester, 'Pagado');
+
+      expect(find.text('Pagada pendiente'), findsOneWidget);
+      expect(find.text('Pagada retrasada'), findsOneWidget);
+      expect(find.text('Parcial retrasada'), findsNothing);
+      expect(find.text('Sin abonos retrasada'), findsNothing);
+      expect(find.text('Saldo negativo retrasada'), findsNothing);
+      expect(find.text('Entregada pagada'), findsNothing);
+    });
+
+    testWidgets('un Entregado pagado queda en el historial, no en la lista', (
+      tester,
+    ) async {
+      final entregada = Manualidad(
+        id: 'tmp-spec25-entregado-historial',
+        cliente: 'Entregada pagada historial',
+        producto: 'Producto',
+        fechaEntrega: DateTime(2030),
+        estado: EstadoManualidad.entregado,
+        creadoPor: 'Test',
+        createdAt: DateTime(2026),
+        pagado: true,
+        productos: const [ProductoManualidad(nombre: 'Producto', costo: 100)],
+        fechaCierre: DateTime.now(),
+      );
+      mockManualidades.insert(0, entregada);
+      await abrirLista(tester);
+
+      await tappingChip(tester, 'Pagado');
+      expect(find.text('Entregada pagada historial'), findsNothing);
+
+      await tester.tap(find.byTooltip('Historial'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Historial de manualidades'), findsOneWidget);
+      expect(find.text('Entregada pagada historial'), findsOneWidget);
+    });
+
+    testWidgets('Pagado se combina con la búsqueda y la conserva', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(900, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      Manualidad registro(String id, String cliente) => Manualidad(
+        id: 'tmp-spec25-$id',
+        cliente: cliente,
+        producto: 'Producto',
+        fechaEntrega: DateTime(2030),
+        estado: EstadoManualidad.pendiente,
+        creadoPor: 'Test',
+        createdAt: DateTime(2026),
+        pagado: true,
+        productos: const [ProductoManualidad(nombre: 'Producto', costo: 100)],
+      );
+
+      mockManualidades.insertAll(0, [
+        registro('busqueda-ana', 'Ana filtro'),
+        registro('busqueda-beto', 'Beto filtro'),
+      ]);
+      await abrirLista(tester);
+
+      final buscador = find.byType(TextField);
+      await tester.enterText(buscador, 'Ana filtro');
+      await tester.pumpAndSettle();
+      await tappingChip(tester, 'Pagado');
+
+      expect(find.text('Ana filtro'), findsNWidgets(2));
+      expect(find.text('Beto filtro'), findsNothing);
+      expect(
+        tester.widget<EditableText>(find.byType(EditableText)).controller.text,
+        'Ana filtro',
       );
     });
 
@@ -7013,4 +7156,3 @@ void main() {
     });
   });
 }
-

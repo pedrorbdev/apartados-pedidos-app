@@ -32,6 +32,7 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
   String _busqueda = '';
   EstadoManualidad? _filtroEstado;
   DateTimeRange? _rango;
+  bool _filtroPagado = false;
 
   List<Manualidad>? _manualidades;
   Object? _error;
@@ -103,14 +104,23 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
           _rango == null ||
           (!m.fechaEntrega.isBefore(_rango!.start) &&
               !m.fechaEntrega.isAfter(_rango!.end));
+      final coincidePagado = !_filtroPagado || _esPendientePagada(m);
       // Los cerrados viven en el historial:listarlos aquí los duplicaría.
       // Los chips de Entregado y Cancelado se quedan y devuelven vacío, igual
       // que en el listado de pedidos.
       return !m.esCerrado &&
           coincideBusqueda &&
           coincideEstado &&
-          coincideRango;
+          coincideRango &&
+          coincidePagado;
     }).toList();
+  }
+
+  bool _esPendientePagada(Manualidad manualidad) {
+    final estado = manualidad.estadoEfectivo;
+    return (estado == EstadoManualidad.pendiente ||
+            estado == EstadoManualidad.retrasado) &&
+        manualidad.saldo == 0;
   }
 
   Future<void> _abrirDetalle(Manualidad manualidad) async {
@@ -189,6 +199,7 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
                   children: [
                     _chip(null),
                     for (final estado in EstadoManualidad.values) _chip(estado),
+                    _chipPagado(),
                     IconButton(
                       onPressed: _seleccionarRango,
                       tooltip: 'Filtrar por fechas',
@@ -301,6 +312,18 @@ class _ManualidadesScreenState extends State<ManualidadesScreen> {
         selected: selected,
         onSelected: (_) => setState(() => _filtroEstado = estado),
         labelStyle: labelChip(selected: selected),
+      ),
+    );
+  }
+
+  Widget _chipPagado() {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: FilterChip(
+        label: const Text('Pagado'),
+        selected: _filtroPagado,
+        onSelected: (selected) => setState(() => _filtroPagado = selected),
+        labelStyle: labelChip(selected: _filtroPagado),
       ),
     );
   }
