@@ -95,10 +95,13 @@ Apartado apartadoDesdeFila(Map<String, dynamic> fila) => Apartado(
   productos: productosDesdeFila(fila['productos_apartados']),
   abonos: abonosDesdeFila(fila['abonos_apartados']),
   fechaCierre: leerFechaOpcional(fila['fecha_cierre']),
+  actualizadoEn: leerFechaOpcional(fila['actualizado_en']),
 );
 
-/// `id` no viaja: en un alta lo pone `gen_random_uuid()` y en una edición viaja
-/// en el `WHERE`, no en el cuerpo.
+/// `id` no viaja por defecto: en una edición viaja en el `WHERE`, no en el
+/// cuerpo. En un alta sí puede viajar ([incluirId]) y es lo que hace el push de
+/// SPEC 27: el id UUID lo generó SQLite y tiene que ser el mismo en Supabase.
+/// Un id vacío se omite para que lo ponga `gen_random_uuid()`.
 ///
 /// `fecha_creacion` sí viaja, y es la única columna de auditoría que se manda:
 /// es `NOT NULL` sin default, así que si no fuera en el mapa el alta fallaría.
@@ -106,13 +109,25 @@ Apartado apartadoDesdeFila(Map<String, dynamic> fila) => Apartado(
 /// fechas de solo día viajan como la medianoche de la zona canónica
 /// ([diaAZonaBaseIso]), para que el día capturado se lea igual en cualquier
 /// dispositivo.
-Map<String, dynamic> filaDesdeApartado(Apartado apartado) => {
+///
+/// `actualizado_en` (SPEC 27) solo viaja cuando el modelo ya trae sello: la
+/// columna es la versión de la fila para el last-write-wins del sincronizador.
+/// Omitirla con el sello nulo es a propósito —en un alta queda el default de
+/// la base y en una edición se conserva el valor viejo— porque mandarla nula
+/// borraría la versión remota y la dejaría perdiendo todos los conflictos.
+Map<String, dynamic> filaDesdeApartado(
+  Apartado apartado, {
+  bool incluirId = false,
+}) => {
+  if (incluirId && apartado.id.isNotEmpty) 'id': apartado.id,
   'cliente': apartado.cliente,
   'usuario_creador': apartado.creadoPor,
   'fecha_creacion': diaAZonaBaseIso(apartado.fechaCreacion),
   'vencimiento': diaAZonaBaseIso(apartado.vencimiento),
   'telefono': apartado.telefono,
   'fecha_cierre': apartado.fechaCierre?.toUtc().toIso8601String(),
+  if (apartado.actualizadoEn != null)
+    'actualizado_en': apartado.actualizadoEn!.toUtc().toIso8601String(),
 };
 
 /// Filas hijas de un alta o una edición: los modelos `ProductoApartado` y
@@ -145,3 +160,20 @@ List<Map<String, dynamic>> filasDesdeAbonos(Apartado apartado) => [
       'monto': abono.monto,
     },
 ];
+
+/// El apartado completo como JSON del outbox (SPEC 27).
+///
+/// Es la fila del mapeo —con `id` y `actualizado_en`— más los dos conjuntos de
+/// hijos, en la misma forma en que vienen embebidos de PostgREST. Así el push
+/// reconstruye el modelo con [apartadoDesdeFila] y no hay una segunda forma
+/// canónica que se pueda desincronizar de la primera.
+Map<String, dynamic> payloadDesdeApartado(Apartado apartado) => {
+  ...filaDesdeApartado(apartado),
+  'id': apartado.id,
+  'productos_apartados': filasDesdeProductos(apartado),
+  'abonos_apartados': filasDesdeAbonos(apartado),
+};
+
+/// La vuelta de [payloadDesdeApartado].
+Apartado apartadoDesdePayload(Map<String, dynamic> payload) =>
+    apartadoDesdeFila(payload);

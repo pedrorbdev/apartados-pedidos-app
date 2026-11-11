@@ -39,11 +39,25 @@ class ApartadosSupabaseRepository implements ApartadosRepository {
       .order('fecha', referencedTable: _abonos, ascending: true)
       .order('created_at', referencedTable: _abonos, ascending: true);
 
+  /// Una fila puntual con sus hijos. La usa el sincronizador para comparar la
+  /// versión remota (`actualizado_en`) antes de pisarla (SPEC 27).
+  Future<Apartado?> obtener(String id) async {
+    final fila = await cliente
+        .from(_apartados)
+        .select(selectConHijos)
+        .eq('id', id)
+        .maybeSingle();
+    return fila == null ? null : apartadoDesdeFila(fila);
+  }
+
+  /// El alta manda el `id` del modelo cuando ya lo tiene (SPEC 27): el push del
+  /// sincronizador sube un registro que nació en SQLite y el id tiene que ser el
+  /// mismo en los dos lados. Con `id` vacío lo pone `gen_random_uuid()`.
   @override
   Future<Apartado> crear(Apartado apartado) async {
     final fila = await cliente
         .from(_apartados)
-        .insert(filaDesdeApartado(apartado))
+        .insert(filaDesdeApartado(apartado, incluirId: true))
         .select(selectConHijos)
         .single();
     return _guardar(apartadoDesdeFila(fila), apartado);

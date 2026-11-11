@@ -73,31 +73,71 @@ class PedidosProductosSqliteRepository implements PedidosProductosRepository {
   }
 
   @override
-  Future<PedidoProducto> crear(PedidoProducto pedido) async {
+  Future<PedidoProducto> crear(PedidoProducto pedido) =>
+      baseDatos.transaction((txn) => crearEn(txn, pedido));
+
+  /// Igual que [crear] pero dentro de una transacción que ya está abierta.
+  ///
+  /// Es el seam que usa la facade de SPEC 27 para escribir el pedido y su fila
+  /// en `cambios_pendientes` en la misma transacción: o quedan los dos, o no
+  /// queda ninguno.
+  Future<PedidoProducto> crearEn(
+    DatabaseExecutor ejecutor,
+    PedidoProducto pedido,
+  ) async {
     final nuevo = _conId(pedido, _uuid.v4());
     final fila = filaDesdePedido(nuevo)..['id'] = nuevo.id;
-    await baseDatos.transaction((txn) async {
-      await txn.insert(_pedidos, fila);
-      await _escribirAbonos(txn, nuevo);
-    });
+    await ejecutor.insert(_pedidos, fila);
+    await _escribirAbonos(ejecutor, nuevo);
     return nuevo;
   }
 
   @override
-  Future<PedidoProducto> actualizar(PedidoProducto pedido) async {
+  Future<PedidoProducto> actualizar(PedidoProducto pedido) =>
+      baseDatos.transaction((txn) => actualizarEn(txn, pedido));
+
+  /// Igual que [actualizar] pero dentro de una transacción ya abierta.
+  Future<PedidoProducto> actualizarEn(
+    DatabaseExecutor ejecutor,
+    PedidoProducto pedido,
+  ) async {
     final fila = filaDesdePedido(pedido)..['id'] = pedido.id;
-    await baseDatos.transaction((txn) async {
-      await txn.update(_pedidos, fila, where: 'id = ?', whereArgs: [pedido.id]);
-      await _escribirAbonos(txn, pedido);
-    });
+    await ejecutor.update(_pedidos, fila, where: 'id = ?', whereArgs: [pedido.id]);
+    await _escribirAbonos(ejecutor, pedido);
     return pedido;
   }
 
   @override
-  Future<void> eliminar(String id) async {
-    // Los abonos caen por el `ON DELETE CASCADE`; el `PRAGMA foreign_keys`
-    // que lo hace efectivo va en `_configurar` de `base_datos_sqlite.dart`.
-    await baseDatos.delete(_pedidos, where: 'id = ?', whereArgs: [id]);
+  Future<void> eliminar(String id) => eliminarEn(baseDatos, id);
+
+  /// Igual que [eliminar] pero dentro de una transacción ya abierta. Lo usa el
+  /// sincronizador cuando el push confirma un tombstone.
+  Future<void> eliminarEn(DatabaseExecutor ejecutor, String id) => ejecutor.delete(
+    _pedidos,
+    where: 'id = ?',
+    whereArgs: [id],
+  );
+
+  /// Escribe un pedido que viene de Supabase conservando **su** id y su sello
+  /// (SPEC 27).
+  ///
+  /// No usa [crearEn] porque esa genera un id nuevo, y no usa [actualizar] a
+  /// secas porque el registro puede no existir todavía en local. El
+  /// `INSERT OR IGNORE` + `UPDATE` deja el `rowid` viejo cuando la fila ya
+  /// estaba, así que el orden de la lista no salta al recibir una edición de
+  /// otro dispositivo.
+  Future<void> guardarRemoto(
+    DatabaseExecutor ejecutor,
+    PedidoProducto pedido,
+  ) async {
+    final fila = filaDesdePedido(pedido)..['id'] = pedido.id;
+    await ejecutor.insert(
+      _pedidos,
+      fila,
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+    await ejecutor.update(_pedidos, fila, where: 'id = ?', whereArgs: [pedido.id]);
+    await _escribirAbonos(ejecutor, pedido);
   }
 
   /// Arma cada pedido con sus abonos anidados. Los abonos se piden en el orden
@@ -173,5 +213,6 @@ class PedidosProductosSqliteRepository implements PedidosProductosRepository {
         nota: pedido.nota,
         abonos: pedido.abonos,
         fechaCierre: pedido.fechaCierre,
+        actualizadoEn: pedido.actualizadoEn,
       );
 }

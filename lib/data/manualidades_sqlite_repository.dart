@@ -49,36 +49,77 @@ class ManualidadesSqliteRepository implements ManualidadesRepository {
   }
 
   @override
-  Future<Manualidad> crear(Manualidad manualidad) async {
+  Future<Manualidad> crear(Manualidad manualidad) =>
+      baseDatos.transaction((txn) => crearEn(txn, manualidad));
+
+  /// Igual que [crear] pero dentro de una transacción que ya está abierta.
+  ///
+  /// Es el seam que usa la facade de SPEC 27 para escribir el trabajo y su fila
+  /// en `cambios_pendientes` en la misma transacción.
+  Future<Manualidad> crearEn(
+    DatabaseExecutor ejecutor,
+    Manualidad manualidad,
+  ) async {
     final nueva = _conId(manualidad, _uuid.v4());
     final fila = _filaDesdeManualidad(nueva);
-    await baseDatos.transaction((txn) async {
-      await txn.insert(_manualidades, fila);
-      await _escribirHijos(txn, nueva);
-    });
+    await ejecutor.insert(_manualidades, fila);
+    await _escribirHijos(ejecutor, nueva);
     return nueva;
   }
 
   @override
-  Future<Manualidad> actualizar(Manualidad manualidad) async {
+  Future<Manualidad> actualizar(Manualidad manualidad) =>
+      baseDatos.transaction((txn) => actualizarEn(txn, manualidad));
+
+  /// Igual que [actualizar] pero dentro de una transacción ya abierta.
+  Future<Manualidad> actualizarEn(
+    DatabaseExecutor ejecutor,
+    Manualidad manualidad,
+  ) async {
     final fila = _filaDesdeManualidad(manualidad);
-    await baseDatos.transaction((txn) async {
-      await txn.update(
-        _manualidades,
-        fila,
-        where: 'id = ?',
-        whereArgs: [manualidad.id],
-      );
-      await _escribirHijos(txn, manualidad);
-    });
+    await ejecutor.update(
+      _manualidades,
+      fila,
+      where: 'id = ?',
+      whereArgs: [manualidad.id],
+    );
+    await _escribirHijos(ejecutor, manualidad);
     return manualidad;
   }
 
   @override
-  Future<void> eliminar(String id) async {
-    // Productos y abonos caen por el `ON DELETE CASCADE`; el `PRAGMA
-    // foreign_keys` que lo hace efectivo va en `base_datos_sqlite.dart`.
-    await baseDatos.delete(_manualidades, where: 'id = ?', whereArgs: [id]);
+  Future<void> eliminar(String id) => eliminarEn(baseDatos, id);
+
+  /// Igual que [eliminar] pero dentro de una transacción ya abierta. Lo usa el
+  /// sincronizador cuando el push confirma un tombstone.
+  Future<void> eliminarEn(DatabaseExecutor ejecutor, String id) =>
+      ejecutor.delete(_manualidades, where: 'id = ?', whereArgs: [id]);
+
+  /// Escribe un trabajo que viene de Supabase conservando **su** id y su sello
+  /// (SPEC 27).
+  ///
+  /// No usa [crearEn] porque esa genera un id nuevo, y no usa [actualizar] a
+  /// secas porque el registro puede no existir todavía en local. El
+  /// `INSERT OR IGNORE` + `UPDATE` deja el `rowid` viejo cuando la fila ya
+  /// estaba, así que el orden de la lista no salta al recibir una edición de
+  /// otro dispositivo.
+  Future<void> guardarRemoto(
+    DatabaseExecutor ejecutor,
+    Manualidad manualidad,
+  ) async {
+    final fila = _filaDesdeManualidad(manualidad);
+    await ejecutor.insert(
+      _manualidades,
+      fila,
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+    await ejecutor.update(
+      _manualidades,
+      fila,
+      where: 'id = ?',
+      whereArgs: [manualidad.id],
+    );
+    await _escribirHijos(ejecutor, manualidad);
   }
 
   /// El mapa del mapeo compartido, más las dos traducciones que exige SQLite:
@@ -226,5 +267,6 @@ class ManualidadesSqliteRepository implements ManualidadesRepository {
     imagenes: manualidad.imagenes,
     productos: manualidad.productos,
     abonos: manualidad.abonos,
+    actualizadoEn: manualidad.actualizadoEn,
   );
 }

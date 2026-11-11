@@ -2,13 +2,23 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'data/apartados_local_first_repository.dart';
 import 'data/apartados_repository.dart';
+import 'data/apartados_sqlite_repository.dart';
 import 'data/apartados_supabase_repository.dart';
-import 'data/manualidades_repository.dart';
-import 'data/manualidades_supabase_repository.dart';
-import 'data/pedidos_productos_repository.dart';
-import 'data/pedidos_productos_supabase_repository.dart';
+import 'data/base_datos_sqlite.dart';
+import 'data/cola_cambios.dart';
+import 'data/detector_de_red_connectivity.dart';
 import 'data/imagen_firmada.dart';
+import 'data/manualidades_local_first_repository.dart';
+import 'data/manualidades_repository.dart';
+import 'data/manualidades_sqlite_repository.dart';
+import 'data/manualidades_supabase_repository.dart';
+import 'data/pedidos_productos_local_first_repository.dart';
+import 'data/pedidos_productos_repository.dart';
+import 'data/pedidos_productos_sqlite_repository.dart';
+import 'data/pedidos_productos_supabase_repository.dart';
+import 'data/sincronizador.dart';
 import 'data/supabase_client.dart';
 import 'data/usuarios_repository.dart';
 import 'data/usuarios_supabase_repository.dart';
@@ -16,6 +26,7 @@ import 'screens/app_shell.dart';
 import 'screens/principal.dart';
 import 'services/notificaciones_locales_handler.dart';
 import 'services/notificaciones_locales_service.dart';
+import 'services/sincronizacion_automatica.dart';
 import 'theme/app_theme.dart';
 
 /// SPEC 18. Las credenciales llegan por `--dart-define` y son obligatorias: sin
@@ -39,20 +50,70 @@ Future<void> main() async {
   }
   await inicializarSupabase();
 
-  // SPEC 22 §5.3: los tres repositorios se construyen antes del `Principal`,
-  // como siempre: son singletons que el shell recibe, y armarlos dentro del
-  // `builder` de `Principal` los volvería a crear en cada evento de sesión.
+  // SPEC 27 §3.8: SQLite es la fuente única de lectura y escritura. La base se
+  // abre acá, antes del primer frame, porque los tres repositorios locales y la
+  // cola de cambios la comparten y las pantallas no pueden construirse sin
+  // ella. Abrir un archivo ya existente es barato; la primera vez crea el
+  // esquema v2.
+  final baseDatos = await abrirBaseDatos();
+  final cola = ColaCambios(baseDatos: baseDatos);
+
+  final pedidosLocales = PedidosProductosSqliteRepository(baseDatos: baseDatos);
+  final apartadosLocales = ApartadosSqliteRepository(baseDatos: baseDatos);
+  final manualidadesLocales = ManualidadesSqliteRepository(
+    baseDatos: baseDatos,
+  );
+
+  // SPEC 22 §5.3: los repositorios se construyen una sola vez, antes del
+  // `Principal`. Ahora los remotos son el destino del push: nadie los inyecta
+  // en el shell, los usa el sincronizador.
   final cliente = clienteSupabase!;
-  final pedidosRepo = PedidosProductosSupabaseRepository(cliente: cliente);
-  final apartadosRepo = ApartadosSupabaseRepository(cliente: cliente);
-  final manualidadesRepo = ManualidadesSupabaseRepository(cliente: cliente);
+  final pedidosRemotos = PedidosProductosSupabaseRepository(cliente: cliente);
+  final apartadosRemotos = ApartadosSupabaseRepository(cliente: cliente);
+  final manualidadesRemotos = ManualidadesSupabaseRepository(cliente: cliente);
   final usuariosRepo = UsuariosSupabaseRepository(cliente: cliente);
+
+  final red = DetectorDeRedConnectivity();
+  final sincronizador = Sincronizador(
+    baseDatos: baseDatos,
+    cola: cola,
+    pedidosLocales: pedidosLocales,
+    apartadosLocales: apartadosLocales,
+    manualidadesLocales: manualidadesLocales,
+    pedidosRemotos: pedidosRemotos,
+    apartadosRemotos: apartadosRemotos,
+    manualidadesRemotos: manualidadesRemotos,
+    red: red,
+  );
+
+  // Las facades son lo que las pantallas ven: leen de SQLite y escriben local +
+  // cola. Les pasamos el sincronizador como disparador, así cada alta, edición
+  // o borrado pide un ciclo sin esperarlo (SPEC 27 §3.7).
+  final pedidosRepo = PedidosProductosLocalFirstRepository(
+    local: pedidosLocales,
+    cola: cola,
+    disparador: sincronizador,
+  );
+  final apartadosRepo = ApartadosLocalFirstRepository(
+    local: apartadosLocales,
+    cola: cola,
+    disparador: sincronizador,
+  );
+  final manualidadesRepo = ManualidadesLocalFirstRepository(
+    local: manualidadesLocales,
+    cola: cola,
+    disparador: sincronizador,
+  );
 
   final shell = AppShell(
     pedidosProductos: pedidosRepo,
     apartados: apartadosRepo,
     manualidades: manualidadesRepo,
     usuarios: usuariosRepo,
+    // SPEC 27 §3.9: el shell pinta "Sin conexión" y el contador de pendientes
+    // escuchando al motor; el `ListenableBuilder` del aviso se repinta con cada
+    // ciclo.
+    estadoSincronizacion: sincronizador,
     // SPEC 22 §5.4: el diálogo de confirmación lo construye `HomeScreen` con
     // su propio contexto y se cierra antes de llegar acá; esto es solo el
     // efecto. No hay `Navigator`: el `Principal` cambia al `LoginScreen` solo
@@ -80,11 +141,22 @@ Future<void> main() async {
     ),
   );
 
+  // SPEC 27 §3.7: los disparadores del sincronizador arrancan después del
+  // primer frame para no competir con el splash. `iniciar()` pide el primer
+  // ciclo (arranque), se suscribe a la red y prende el temporizador de 60 s.
+  // Las escrituras ya disparan por su cuenta a través de las facades.
+  final sincronizacion = SincronizacionAutomatica(
+    sincronizador: sincronizador,
+    red: red,
+  );
+  sincronizacion.iniciar();
+
   // SPEC 24: la notificación diaria se programa **después** del primer frame,
   // no antes de `runApp`. Antes se hacía en el arranque y como programar
-  // implica leer los pedidos de Supabase (`listar()`), sin red la app se veía
-  // colgada en el splash hasta que el socket vencía. `addPostFrameCallback`
-  // además deja el `Navigator` montado para la navegación del cold start.
+  // implica leer los pedidos (`listar()`), sin red la app se veía colgada en el
+  // splash hasta que el socket vencía. Ahora lee la facade, que responde de
+  // SQLite; `addPostFrameCallback` además deja el `Navigator` montado para la
+  // navegación del cold start.
   WidgetsBinding.instance.addPostFrameCallback((_) {
     unawaited(_programarNotificacionAlIniciar(pedidosRepo, navigatorKey));
   });

@@ -42,36 +42,74 @@ class ApartadosSqliteRepository implements ApartadosRepository {
   }
 
   @override
-  Future<Apartado> crear(Apartado apartado) async {
+  Future<Apartado> crear(Apartado apartado) =>
+      baseDatos.transaction((txn) => crearEn(txn, apartado));
+
+  /// Igual que [crear] pero dentro de una transacción que ya está abierta.
+  ///
+  /// Es el seam que usa la facade de SPEC 27 para escribir el apartado y su
+  /// fila en `cambios_pendientes` en la misma transacción.
+  Future<Apartado> crearEn(DatabaseExecutor ejecutor, Apartado apartado) async {
     final nuevo = _conId(apartado, _uuid.v4());
     final fila = filaDesdeApartado(nuevo)..['id'] = nuevo.id;
-    await baseDatos.transaction((txn) async {
-      await txn.insert(_apartados, fila);
-      await _escribirHijos(txn, nuevo);
-    });
+    await ejecutor.insert(_apartados, fila);
+    await _escribirHijos(ejecutor, nuevo);
     return nuevo;
   }
 
   @override
-  Future<Apartado> actualizar(Apartado apartado) async {
+  Future<Apartado> actualizar(Apartado apartado) =>
+      baseDatos.transaction((txn) => actualizarEn(txn, apartado));
+
+  /// Igual que [actualizar] pero dentro de una transacción ya abierta.
+  Future<Apartado> actualizarEn(
+    DatabaseExecutor ejecutor,
+    Apartado apartado,
+  ) async {
     final fila = filaDesdeApartado(apartado)..['id'] = apartado.id;
-    await baseDatos.transaction((txn) async {
-      await txn.update(
-        _apartados,
-        fila,
-        where: 'id = ?',
-        whereArgs: [apartado.id],
-      );
-      await _escribirHijos(txn, apartado);
-    });
+    await ejecutor.update(
+      _apartados,
+      fila,
+      where: 'id = ?',
+      whereArgs: [apartado.id],
+    );
+    await _escribirHijos(ejecutor, apartado);
     return apartado;
   }
 
   @override
-  Future<void> eliminar(String id) async {
-    // Productos y abonos caen por el `ON DELETE CASCADE`; el `PRAGMA
-    // foreign_keys` que lo hace efectivo va en `base_datos_sqlite.dart`.
-    await baseDatos.delete(_apartados, where: 'id = ?', whereArgs: [id]);
+  Future<void> eliminar(String id) => eliminarEn(baseDatos, id);
+
+  /// Igual que [eliminar] pero dentro de una transacción ya abierta. Lo usa el
+  /// sincronizador cuando el push confirma un tombstone.
+  Future<void> eliminarEn(DatabaseExecutor ejecutor, String id) =>
+      ejecutor.delete(_apartados, where: 'id = ?', whereArgs: [id]);
+
+  /// Escribe un apartado que viene de Supabase conservando **su** id y su sello
+  /// (SPEC 27).
+  ///
+  /// No usa [crearEn] porque esa genera un id nuevo, y no usa [actualizar] a
+  /// secas porque el registro puede no existir todavía en local. El
+  /// `INSERT OR IGNORE` + `UPDATE` deja el `rowid` viejo cuando la fila ya
+  /// estaba, así que el orden de la lista no salta al recibir una edición de
+  /// otro dispositivo.
+  Future<void> guardarRemoto(
+    DatabaseExecutor ejecutor,
+    Apartado apartado,
+  ) async {
+    final fila = filaDesdeApartado(apartado)..['id'] = apartado.id;
+    await ejecutor.insert(
+      _apartados,
+      fila,
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+    await ejecutor.update(
+      _apartados,
+      fila,
+      where: 'id = ?',
+      whereArgs: [apartado.id],
+    );
+    await _escribirHijos(ejecutor, apartado);
   }
 
   /// Arma cada apartado con sus dos conjuntos de hijos.
@@ -177,5 +215,6 @@ class ApartadosSqliteRepository implements ApartadosRepository {
     productos: apartado.productos,
     abonos: apartado.abonos,
     fechaCierre: apartado.fechaCierre,
+    actualizadoEn: apartado.actualizadoEn,
   );
 }

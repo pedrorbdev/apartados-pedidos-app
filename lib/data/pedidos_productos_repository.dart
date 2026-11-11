@@ -108,5 +108,6 @@ class PedidosProductosMockRepository implements PedidosProductosRepository {
         nota: pedido.nota,
         abonos: pedido.abonos,
         fechaCierre: pedido.fechaCierre,
+        actualizadoEn: pedido.actualizadoEn,
       );
 }

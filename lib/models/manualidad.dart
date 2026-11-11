@@ -53,6 +53,12 @@ class Manualidad {
   /// está abierto. No es editable ni se muestra fuera del historial.
   final DateTime? fechaCierre;
 
+  /// Versión de la fila para el last-write-wins de la sincronización (SPEC 27).
+  /// La estampa el repositorio local-first en cada alta y edición —nunca el
+  /// formulario— y es la misma que viaja a Supabase en `actualizado_en`. Nula
+  /// solo en un modelo que todavía no pasó por un repositorio.
+  final DateTime? actualizadoEn;
+
   const Manualidad({
     required this.id,
     required this.cliente,
@@ -68,6 +74,7 @@ class Manualidad {
     this.productos,
     this.abonos = const [],
     this.fechaCierre,
+    this.actualizadoEn,
   });
 
   Manualidad copyWith({
@@ -82,6 +89,7 @@ class Manualidad {
     List<ProductoManualidad>? productos,
     List<Abono>? abonos,
     Object? fechaCierre = _sinCambio,
+    Object? actualizadoEn = _sinCambio,
   }) {
     return Manualidad(
       id: id,
@@ -100,6 +108,9 @@ class Manualidad {
       fechaCierre: fechaCierre == _sinCambio
           ? this.fechaCierre
           : fechaCierre as DateTime?,
+      actualizadoEn: actualizadoEn == _sinCambio
+          ? this.actualizadoEn
+          : actualizadoEn as DateTime?,
     );
   }
 

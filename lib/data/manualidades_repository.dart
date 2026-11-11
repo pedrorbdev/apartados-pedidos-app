@@ -84,5 +84,6 @@ class ManualidadesMockRepository implements ManualidadesRepository {
         imagenes: manualidad.imagenes,
         productos: manualidad.productos,
         abonos: manualidad.abonos,
+        actualizadoEn: manualidad.actualizadoEn,
       );
 }

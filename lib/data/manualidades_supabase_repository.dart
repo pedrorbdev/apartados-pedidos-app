@@ -37,13 +37,32 @@ class ManualidadesSupabaseRepository implements ManualidadesRepository {
       .order('fecha', referencedTable: _abonos, ascending: true)
       .order('created_at', referencedTable: _abonos, ascending: true);
 
+  /// Una fila puntual con sus hijos. La usa el sincronizador para comparar la
+  /// versión remota (`actualizado_en`) antes de pisarla (SPEC 27).
+  Future<Manualidad?> obtener(String id) async {
+    final fila = await cliente
+        .from(_manualidades)
+        .select(selectConHijos)
+        .eq('id', id)
+        .maybeSingle();
+    return fila == null ? null : manualidadDesdeFila(fila);
+  }
+
+  /// El alta manda el `id` del modelo cuando ya lo tiene (SPEC 27): el push del
+  /// sincronizador sube un registro que nació en SQLite y el id tiene que ser el
+  /// mismo en los dos lados. Con `id` vacío lo pone `gen_random_uuid()`.
   @override
   Future<Manualidad> crear(Manualidad manualidad) async {
     _verificarTopeDeImagenes(manualidad.imagenes);
     final rutas = _rutasDeObjeto(manualidad.imagenes);
     final fila = await cliente
         .from(_manualidades)
-        .insert(filaDesdeManualidad(manualidad.copyWith(imagenes: rutas)))
+        .insert(
+          filaDesdeManualidad(
+            manualidad.copyWith(imagenes: rutas),
+            incluirId: true,
+          ),
+        )
         .select(selectConHijos)
         .single();
     return _guardar(manualidadDesdeFila(fila), manualidad, rutas);

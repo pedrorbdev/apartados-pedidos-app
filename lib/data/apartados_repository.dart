@@ -85,5 +85,6 @@ class ApartadosMockRepository implements ApartadosRepository {
     productos: apartado.productos,
     abonos: apartado.abonos,
     fechaCierre: apartado.fechaCierre,
+    actualizadoEn: apartado.actualizadoEn,
   );
 }

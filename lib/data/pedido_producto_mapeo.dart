@@ -101,12 +101,29 @@ PedidoProducto pedidoDesdeFila(Map<String, dynamic> fila) => PedidoProducto(
   nota: fila['nota'] as String?,
   fechaCierre: leerFechaOpcional(fila['fecha_cierre']),
   abonos: abonosDesdeFila(fila['abonos_pedidos']),
+  actualizadoEn: leerFechaOpcional(fila['actualizado_en']),
 );
 
-/// `id` no viaja: en un alta lo pone `gen_random_uuid()` y en una edición
-/// viaja en el `WHERE`, no en el cuerpo. `costo` y `anticipo` nulos se mandan
-/// nulos porque `numeric` sin valor es "no hay tope de abono", no cero.
-Map<String, dynamic> filaDesdePedido(PedidoProducto pedido) => {
+/// `id` no viaja por defecto: en una edición viaja en el `WHERE`, no en el
+/// cuerpo. En un alta sí puede viajar ([incluirId]) y es lo que hace el push de
+/// SPEC 27: el id UUID lo generó SQLite y tiene que ser el mismo en Supabase,
+/// porque el registro es el mismo en los dos lados. Un id vacío —el del
+/// formulario, que todavía no pasó por un repositorio— se omite para que lo
+/// ponga `gen_random_uuid()`.
+///
+/// `costo` y `anticipo` nulos se mandan nulos porque `numeric` sin valor es "no
+/// hay tope de abono", no cero.
+///
+/// `actualizado_en` (SPEC 27) solo viaja cuando el modelo ya trae sello: la
+/// columna es la versión de la fila para el last-write-wins del sincronizador.
+/// Omitirla con el sello nulo es a propósito —en un alta queda el default de
+/// la base y en una edición se conserva el valor viejo— porque mandarla nula
+/// borraría la versión remota y la dejaría perdiendo todos los conflictos.
+Map<String, dynamic> filaDesdePedido(
+  PedidoProducto pedido, {
+  bool incluirId = false,
+}) => {
+  if (incluirId && pedido.id.isNotEmpty) 'id': pedido.id,
   'cliente': pedido.cliente,
   'producto': pedido.producto,
   'fecha_solicitada': diaAZonaBaseIso(pedido.fechaSolicitada),
@@ -117,6 +134,8 @@ Map<String, dynamic> filaDesdePedido(PedidoProducto pedido) => {
   'anticipo': pedido.anticipo,
   'nota': pedido.nota,
   'fecha_cierre': pedido.fechaCierre?.toUtc().toIso8601String(),
+  if (pedido.actualizadoEn != null)
+    'actualizado_en': pedido.actualizadoEn!.toUtc().toIso8601String(),
 };
 
 /// Filas hijas de un alta o una edición: el modelo `Abono` no tiene id, así que
@@ -133,3 +152,19 @@ List<Map<String, dynamic>> filasDesdeAbonos(PedidoProducto pedido) => [
       'monto': abono.monto,
     },
 ];
+
+/// El pedido completo como JSON del outbox (SPEC 27).
+///
+/// Es la fila del mapeo —con `id` y `actualizado_en`— más los abonos, en la
+/// misma forma en que vienen embebidos de PostgREST. Así el push reconstruye el
+/// modelo con [pedidoDesdeFila] y no hay una segunda forma canónica que se
+/// pueda desincronizar de la primera.
+Map<String, dynamic> payloadDesdePedido(PedidoProducto pedido) => {
+  ...filaDesdePedido(pedido),
+  'id': pedido.id,
+  'abonos_pedidos': filasDesdeAbonos(pedido),
+};
+
+/// La vuelta de [payloadDesdePedido].
+PedidoProducto pedidoDesdePayload(Map<String, dynamic> payload) =>
+    pedidoDesdeFila(payload);

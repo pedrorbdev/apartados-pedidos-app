@@ -5,9 +5,13 @@ import '../widgets/ruta_imagen.dart';
 import 'reloj.dart';
 
 /// Columnas de `manualidades` que hacen falta para armar el modelo.
+///
+/// `actualizado_en` va en la lista (SPEC 27) porque esta constante es la que
+/// viaja en el `select`: sin ella, el pull del sincronizador no podría comparar
+/// la versión de la fila remota y perdería todos los conflictos.
 const String columnasManualidad =
     'id, cliente, producto, telefono, fecha_entrega, estado, usuario_creador, '
-    'fecha_creacion, fecha_cierre, anticipo, pagado, imagenes';
+    'fecha_creacion, fecha_cierre, anticipo, pagado, imagenes, actualizado_en';
 
 /// Columnas de `productos_manualidades` que hacen falta para armar el modelo.
 /// `posicion` se lee pero no se usa para ordenar: el orden lo fija la consulta
@@ -146,10 +150,14 @@ Manualidad manualidadDesdeFila(Map<String, dynamic> fila) => Manualidad(
   imagenes: leerImagenes(fila['imagenes']),
   productos: productosDesdeFila(fila['productos_manualidades']),
   abonos: abonosDesdeFila(fila['abonos_manualidades']),
+  actualizadoEn: leerFechaOpcional(fila['actualizado_en']),
 );
 
-/// `id` no viaja: en un alta lo pone `gen_random_uuid()` y en una edición viaja
-/// en el `WHERE`, no en el cuerpo.
+/// `id` no viaja por defecto: en una edición viaja en el `WHERE`, no en el
+/// cuerpo. En un alta sí puede viajar ([incluirId]) y es lo que hace el push de
+/// SPEC 27: el id UUID lo generó SQLite y tiene que ser el mismo en Supabase.
+/// Un id vacío —el del formulario, que todavía no pasó por un repositorio— se
+/// omite para que lo ponga `gen_random_uuid()`.
 ///
 /// `fecha_creacion` sí viaja, y es la única columna de auditoría que se manda:
 /// es `NOT NULL` sin default, así que si no fuera en el mapa el alta fallaría.
@@ -173,7 +181,17 @@ Manualidad manualidadDesdeFila(Map<String, dynamic> fila) => Manualidad(
 /// En la edición esto tampoco deja al trabajo sin fotos a mitad de camino: el
 /// `update` lleva la columna entera, así que o se escriben todas las rutas o no
 /// se escribe ninguna.
-Map<String, dynamic> filaDesdeManualidad(Manualidad manualidad) => {
+///
+/// `actualizado_en` (SPEC 27) solo viaja cuando el modelo ya trae sello: la
+/// columna es la versión de la fila para el last-write-wins del sincronizador.
+/// Omitirla con el sello nulo es a propósito —en un alta queda el default de la
+/// base y en una edición se conserva el valor viejo— porque mandarla nula
+/// borraría la versión remota y la dejaría perdiendo todos los conflictos.
+Map<String, dynamic> filaDesdeManualidad(
+  Manualidad manualidad, {
+  bool incluirId = false,
+}) => {
+  if (incluirId && manualidad.id.isNotEmpty) 'id': manualidad.id,
   'cliente': manualidad.cliente,
   'producto': manualidad.producto,
   'telefono': manualidad.telefono,
@@ -185,6 +203,8 @@ Map<String, dynamic> filaDesdeManualidad(Manualidad manualidad) => {
   'anticipo': manualidad.anticipo,
   'pagado': manualidad.pagado ?? false,
   'imagenes': imagenesCanonicas(manualidad.imagenes),
+  if (manualidad.actualizadoEn != null)
+    'actualizado_en': manualidad.actualizadoEn!.toUtc().toIso8601String(),
 };
 
 /// Filas hijas de un alta o una edición: los modelos `ProductoManualidad` y
@@ -220,3 +240,20 @@ List<Map<String, dynamic>> filasDesdeAbonos(Manualidad manualidad) => [
       'monto': abono.monto,
     },
 ];
+
+/// El trabajo completo como JSON del outbox (SPEC 27).
+///
+/// Es la fila del mapeo —con `id` y `actualizado_en`— más los dos conjuntos de
+/// hijos, en la misma forma en que vienen embebidos de PostgREST. Así el push
+/// reconstruye el modelo con [manualidadDesdeFila] y no hay una segunda forma
+/// canónica que se pueda desincronizar de la primera.
+Map<String, dynamic> payloadDesdeManualidad(Manualidad manualidad) => {
+  ...filaDesdeManualidad(manualidad),
+  'id': manualidad.id,
+  'productos_manualidades': filasDesdeProductos(manualidad),
+  'abonos_manualidades': filasDesdeAbonos(manualidad),
+};
+
+/// La vuelta de [payloadDesdeManualidad].
+Manualidad manualidadDesdePayload(Map<String, dynamic> payload) =>
+    manualidadDesdeFila(payload);

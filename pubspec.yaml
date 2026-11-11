@@ -26,6 +26,7 @@ dependencies:
   sqflite: ^2.4.6
   path: ^1.9.1
   uuid: ^4.6.0
+  connectivity_plus: ^7.3.1
 
 dev_dependencies:
   flutter_test:
@@ -39,6 +40,9 @@ dev_dependencies:
   # corre en la VM y no tiene los plugins nativos de `sqflite`, así que la base
   # se abre en memoria con la implementación FFI. No viaja al APK.
   sqflite_common_ffi: ^2.4.6
+  # SPEC 27: las pruebas de los disparadores necesitan mover el reloj del
+  # temporizador de 60 s sin esperar un minuto real.
+  fake_async: ^1.3.3
 
 flutter:
   uses-material-design: true

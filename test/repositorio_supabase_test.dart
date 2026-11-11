@@ -64,8 +64,9 @@ class _HttpFalso extends http.BaseClient {
 
 void main() {
   group('repositorio de pedidos en Supabase', () {
-    // El id lo pone la base: el modelo del formulario trae uno de relleno
-    // ("tmp-…") que no puede viajar a una columna uuid.
+    // El id de un alta ya puede venir del modelo (SPEC 27): el registro nace en
+    // SQLite y el remoto tiene que compartir el id. El formulario, que todavía
+    // arma el borrador con `id: ''`, sigue dejando que lo ponga la base.
     const idEnLaBase = '11111111-2222-3333-4444-555555555555';
     final hoy = DateTime(2026, 10, 4, 9);
 
@@ -86,7 +87,7 @@ void main() {
         };
 
     PedidoProducto modeloCon({
-      String id = 'tmp-1',
+      String id = idEnLaBase,
       List<Abono> abonos = const [],
     }) => PedidoProducto(
       id: id,
@@ -125,8 +126,8 @@ void main() {
         final guardado = await repositorioCon(http).crear(pedido);
 
         // Tres viajes: insertar el pedido, borrar los abonos de ese id e
-        // insertar los que trae el formulario. El `id` que se usa es el que
-        // devolvió la base, nunca el de relleno del modelo.
+        // insertar los que trae el formulario. El `id` es el mismo en el alta y
+        // en las dos escrituras de hijos.
         expect(http.peticiones.map((p) => '${p.metodo} ${p.tabla}'), [
           'POST pedidos_productos',
           'DELETE abonos_pedidos',
@@ -141,9 +142,11 @@ void main() {
 
         final cuerpoDelAlta = http.peticiones[0].json!;
         expect(
-          cuerpoDelAlta.containsKey('id'),
-          isFalse,
-          reason: 'lo pone la base',
+          cuerpoDelAlta['id'],
+          idEnLaBase,
+          reason:
+              'SPEC 27: el id local viaja en el alta para que local y remoto '
+              'compartan el mismo id',
         );
         expect(cuerpoDelAlta['estado'], 'pendiente');
         expect(cuerpoDelAlta['fecha_cierre'], isNull);

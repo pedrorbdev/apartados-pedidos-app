@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../data/apartados_repository.dart';
+import '../data/estado_de_sincronizacion.dart';
 import '../data/manualidades_repository.dart';
 import '../data/pedidos_productos_repository.dart';
 import '../data/usuarios_repository.dart';
+import '../theme/app_colors.dart';
 import '../widgets/barra_inferior.dart';
 import 'apartados_screen.dart';
 import 'home_screen.dart';
@@ -24,6 +26,7 @@ class AppShell extends StatefulWidget {
     this.manualidades = const ManualidadesMockRepository(),
     this.usuarios,
     this.onCerrarSesion,
+    this.estadoSincronizacion,
   });
 
   final PedidosProductosRepository pedidosProductos;
@@ -42,6 +45,11 @@ class AppShell extends StatefulWidget {
   /// este shell sin sesión que cerrar (5.3), y hacerlo requerido la obligaría a
   /// cambiar. Con nulo, `HomeScreen` no pinta el botón de logout.
   final VoidCallback? onCerrarSesion;
+
+  /// SPEC 27 §3.9. El estado del sincronizador, para el aviso de "Sin
+  /// conexión" y el contador de cambios pendientes. Nulo en los caminos sin
+  /// motor (pruebas y `MainApp`), donde el shell simplemente no pinta el aviso.
+  final EstadoDeSincronizacion? estadoSincronizacion;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -150,13 +158,87 @@ class _AppShellState extends State<AppShell> {
             for (final pestana in barraPestanas) _cuerpo(pestana.destino),
           ],
         ),
-        bottomNavigationBar: BarraInferior(
-          indiceActual: _indice,
-          onSeleccionarIndice: (indice) => _irA(
-            barraPestanas[indice].destino,
-          ),
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // SPEC 27 §3.9: el aviso va pegado a la barra y no arriba del
+            // cuerpo para no tapar los `AppBar` de cada módulo. Es discreto:
+            // una franja que solo existe cuando hay algo que decir.
+            _AvisoSincronizacion(estado: widget.estadoSincronizacion),
+            BarraInferior(
+              indiceActual: _indice,
+              onSeleccionarIndice: (indice) => _irA(
+                barraPestanas[indice].destino,
+              ),
+            ),
+          ],
         ),
       ),
+    );
+  }
+}
+
+/// La franja de estado de la sincronización (SPEC 27 §3.9).
+///
+/// Solo existe cuando hay algo que decir: sin conexión y/o cambios pendientes.
+/// Cuando el motor está al día no ocupa ni un píxel, para que el caso normal no
+/// cargue con un banner permanente.
+class _AvisoSincronizacion extends StatelessWidget {
+  const _AvisoSincronizacion({required this.estado});
+
+  final EstadoDeSincronizacion? estado;
+
+  @override
+  Widget build(BuildContext context) {
+    final estado = this.estado;
+    if (estado == null) return const SizedBox.shrink();
+
+    return ListenableBuilder(
+      listenable: estado,
+      builder: (context, _) {
+        final sinConexion = estado.sinConexion;
+        final pendientes = estado.pendientes;
+        if (!sinConexion && pendientes == 0) {
+          return const SizedBox.shrink();
+        }
+
+        final textos = [
+          if (sinConexion) 'Sin conexión',
+          if (pendientes > 0)
+            pendientes == 1
+                ? '1 cambio pendiente'
+                : '$pendientes cambios pendientes',
+        ];
+        final color = sinConexion ? AppColors.alert : AppColors.secondary;
+
+        return Container(
+          width: double.infinity,
+          color: color.withValues(alpha: 0.10),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                sinConexion ? Icons.cloud_off : Icons.cloud_upload_outlined,
+                size: 16,
+                color: color,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  textos.join(' · '),
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -34,6 +34,12 @@ class Apartado {
   /// tiene saldo pendiente. No es editable ni se muestra fuera del historial.
   final DateTime? fechaCierre;
 
+  /// Versión de la fila para el last-write-wins de la sincronización (SPEC 27).
+  /// La estampa el repositorio local-first en cada alta y edición —nunca el
+  /// formulario— y es la misma que viaja a Supabase en `actualizado_en`. Nula
+  /// solo en un modelo que todavía no pasó por un repositorio.
+  final DateTime? actualizadoEn;
+
   const Apartado({
     required this.id,
     required this.cliente,
@@ -44,11 +50,12 @@ class Apartado {
     this.productos = const [],
     this.abonos = const [],
     this.fechaCierre,
+    this.actualizadoEn,
   });
 
   // id, creadoPor y fechaCreacion quedan fuera: son de auditoría y el id es la
   // clave con la que el listado reemplaza el registro cuando el detalle
-  // devuelve uno nuevo. No hace falta centinela porque ningún campo es anulable.
+  // devuelve uno nuevo.
   Apartado copyWith({
     String? cliente,
     String? telefono,
@@ -56,6 +63,7 @@ class Apartado {
     List<ProductoApartado>? productos,
     List<Abono>? abonos,
     Object? fechaCierre = _sinCambio,
+    Object? actualizadoEn = _sinCambio,
   }) {
     return Apartado(
       id: id,
@@ -69,6 +77,9 @@ class Apartado {
       fechaCierre: fechaCierre == _sinCambio
           ? this.fechaCierre
           : fechaCierre as DateTime?,
+      actualizadoEn: actualizadoEn == _sinCambio
+          ? this.actualizadoEn
+          : actualizadoEn as DateTime?,
     );
   }
 

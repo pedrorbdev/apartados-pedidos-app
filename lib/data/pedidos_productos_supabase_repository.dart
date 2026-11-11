@@ -58,11 +58,14 @@ class PedidosProductosSupabaseRepository implements PedidosProductosRepository {
     return fila == null ? null : pedidoDesdeFila(fila);
   }
 
+  /// El alta manda el `id` del modelo cuando ya lo tiene (SPEC 27): el push del
+  /// sincronizador sube un registro que nació en SQLite y el id tiene que ser el
+  /// mismo en los dos lados. Con `id` vacío lo pone `gen_random_uuid()`.
   @override
   Future<PedidoProducto> crear(PedidoProducto pedido) async {
     final fila = await cliente
         .from(_pedidos)
-        .insert(filaDesdePedido(pedido))
+        .insert(filaDesdePedido(pedido, incluirId: true))
         .select(selectConAbonos)
         .single();
     return _guardar(pedidoDesdeFila(fila), pedido);
