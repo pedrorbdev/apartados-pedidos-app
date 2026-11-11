@@ -14,7 +14,8 @@
 - Añadir `actualizado_en` a los tres modelos padre (`PedidoProducto`, `Apartado`, `Manualidad`) y a sus tablas (SQLite + Supabase).
 - Añadir la tabla `cambios_pendientes` (outbox) al esquema SQLite.
 - Añadir un repositorio "local-first" (facade) por módulo que lee de SQLite y encola cada escritura.
-- Añadir el `Sincronizador`: sube en orden, baja con last-write-wins, y se dispara al arrancar, tras cada escritura y al recuperar la red.
+- Añadir el `Sincronizador`: sube en orden, baja con last-write-wins, y se dispara al arrancar, tras cada escritura, al recuperar la red y con un temporizador periódico en primer plano.
+- Añadir un aviso de "datos cambiados" en el `Sincronizador` para que las pantallas de lista se repinten cuando un pull trae novedades.
 - Extender los repositorios Supabase para insertar con `id` explícito y mapear `actualizado_en`.
 - Un indicador discreto en el shell: banner "Sin conexión" y contador de cambios pendientes.
 
@@ -49,8 +50,8 @@ Convenciones:
 3. **Esquema SQLite v2** — Añadir `actualizado_en` a las tres tablas padre y crear `cambios_pendientes` en `base_datos_sqlite.dart`.
 4. **Repositorios local-first (facades)** — `PedidosProductosLocalFirstRepository`, `ApartadosLocalFirstRepository` y `ManualidadesLocalFirstRepository`: leen delegando en el repo SQLite de SPEC 26, y en cada escritura encolan en `cambios_pendientes` y disparan el sincronizador.
 5. **Repositorios Supabase** — Admitir `id` explícito en el alta (para que el id local coincida con el remoto) y mapear `actualizado_en` en lectura y escritura.
-6. **Sincronizador** — `Sincronizador`: fase push (procesa `cambios_pendientes` en orden, remueve cada fila al confirmar) y fase pull (trae todo de Supabase y aplica last-write-wins por `actualizado_en`, sin pisar lo que sigue pendiente). Expone el estado (sin conexión, pendientes, sincronizando, última sincronización).
-7. **Disparadores** — Al arrancar, tras cada escritura y al recuperar la red (`connectivity_plus`).
+6. **Sincronizador** — `Sincronizador`: fase push (procesa `cambios_pendientes` en orden, remueve cada fila al confirmar) y fase pull (trae todo de Supabase y aplica last-write-wins por `actualizado_en`, sin pisar lo que sigue pendiente). Expone el estado (sin conexión, pendientes, sincronizando, última sincronización) y un contador `revision` que sube solo cuando el pull inserta, actualiza o borra algo, para que las listas se repinten.
+7. **Disparadores** — Al arrancar, tras cada escritura, al recuperar la red (`connectivity_plus`) y con un `Timer.periodic` de 60 s activo solo en primer plano, con candado para no solapar dos sincronizaciones.
 8. **Cableado** — En `main.dart`: abrir la base, construir repos SQLite + Supabase + facades, inyectar las facades en `AppShell` y arrancar el sincronizador.
 9. **UX** — Banner "Sin conexión" y contador de cambios pendientes en el shell, alimentados por el estado del sincronizador.
 10. **Pruebas** — Sync contra fakes (`http.Client` + base SQLite en memoria) y estados de la UI de sincronización.
@@ -64,6 +65,7 @@ Convenciones:
 - [ ] La bajada trae los registros de otros dispositivos y no sobrescribe un cambio local pendiente.
 - [ ] Un registro editado en dos dispositivos queda con la versión de `actualizado_en` más reciente.
 - [ ] El shell muestra "Sin conexión" y el número de cambios pendientes.
+- [ ] Un dispositivo en primer plano y en línea ve los cambios de otros dispositivos en el siguiente ciclo del temporizador (60 s), sin tocar la app.
 - [ ] La gestión de usuarios sigue funcionando por red sin cambios.
 - [ ] Los 412 tests existentes y los nuevos de SPEC 26/27 pasan.
 
@@ -76,6 +78,7 @@ Convenciones:
 - **Tomada:** login con red; arranque offline con sesión persistida.
 - **Tomada:** `actualizado_en` vive en el modelo y en las tablas, estampado por el repositorio local (no por los formularios).
 - **Tomada:** el push de un alta inserta con `id` explícito para que local y remoto compartan id.
+- **Tomada:** sincronización periódica en primer plano: un `Timer.periodic` de 60 s (constante) que llama a la misma `sincronizar()` con candado para no solaparse, más un aviso de "datos cambiados" para repintar las listas. Cubre el caso de varios dispositivos en línea sin realtime.
 - **Descartado:** híbrido remoto-first (dos fuentes de verdad), merge por campo, realtime, login offline, usuarios en SQLite y tombstones en el servidor.
 
 ## Riesgos identificados
