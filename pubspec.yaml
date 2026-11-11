@@ -20,6 +20,12 @@ dependencies:
   # el embedding v1 que Flutter ya eliminó.
   flutter_timezone: ^5.1.1
   supabase_flutter: ^2.18.0
+  # SPEC 26: almacenamiento local de los tres módulos. `sqflite` es el runtime
+  # real en el dispositivo; `path` arma la ruta `getDatabasesPath()/…` y `uuid`
+  # genera el id de cada alta local (UUID v4, como `gen_random_uuid()`).
+  sqflite: ^2.4.6
+  path: ^1.9.1
+  uuid: ^4.6.0
 
 dev_dependencies:
   flutter_test:
@@ -29,6 +35,10 @@ dev_dependencies:
   # acepta un `http.Client` y eso permite fijar las peticiones que hace el
   # repositorio sin tocar la red.
   http: ^1.6.0
+  # SPEC 26: solo para las pruebas de los repositorios SQLite. `flutter test`
+  # corre en la VM y no tiene los plugins nativos de `sqflite`, así que la base
+  # se abre en memoria con la implementación FFI. No viaja al APK.
+  sqflite_common_ffi: ^2.4.6
 
 flutter:
   uses-material-design: true
