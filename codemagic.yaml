@@ -1,0 +1,55 @@
+workflows:
+  ios_unsigned_ipa:
+    name: iOS unsigned IPA (AltStore)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      groups:
+        - supabase_credentials # Crear en Codemagic: SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY
+      vars:
+        APP_ID: "com.example.pedidosApartadosApp" # Cambiar por tu Bundle ID real
+    scripts:
+      - name: Verificar credenciales de Supabase
+        script: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "Faltan SUPABASE_URL o SUPABASE_PUBLISHABLE_KEY. Configúralas en el grupo de variables supabase_credentials."
+            exit 1
+          fi
+      - name: Obtener dependencias
+        script: flutter pub get
+      - name: Aplicar Bundle ID (si se configuró)
+        script: |
+          if [ -n "$APP_ID" ] && [ "$APP_ID" != "com.example.pedidosApartadosApp" ]; then
+            sed -i '' "s/com.example.pedidosApartadosApp/$APP_ID/g" ios/Runner.xcodeproj/project.pbxproj
+            echo "Bundle ID aplicado: $APP_ID"
+          else
+            echo "Usando Bundle ID actual del proyecto. Cambia APP_ID en codemagic.yaml o en variables de entorno."
+          fi
+      - name: Instalar pods de iOS
+        script: |
+          find . -name "Podfile" -execdir pod install \;
+      - name: Compilar iOS sin firma
+        script: |
+          flutter build ios --release --no-codesign \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+      - name: Empaquetar IPA para AltStore
+        script: |
+          cd build/ios/iphoneos
+          rm -rf Payload
+          mkdir Payload
+          cp -r Runner.app Payload/
+          zip -qry Runner-unsigned.ipa Payload
+          echo "IPA generado en build/ios/iphoneos/Runner-unsigned.ipa"
+    artifacts:
+      - build/ios/iphoneos/Runner-unsigned.ipa
+    publishing:
+      email:
+        recipients:
+          - pedrorb.dev@gmail.com # Cambia por tu correo
+        notify:
+          success: true
+          failure: true
