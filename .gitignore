@@ -68,3 +68,9 @@ android/key.properties
 # Snapshots y logs del MCP de Playwright
 .playwright-mcp/
 
+# Artefactos locales
+node_modules/
+branch_structure.json
+temp_auto_push.bat
+temp_interactive_push.bat
+config.bat
